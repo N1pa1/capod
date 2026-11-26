@@ -2,9 +2,7 @@ package eu.darken.capod.monitor.core.battery
 
 import android.media.AudioManager
 import eu.darken.capod.common.TimeSource
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.monitor.core.DeviceMonitor
 import eu.darken.capod.monitor.core.PodDevice
@@ -153,7 +151,6 @@ class BatteryEstimator @Inject constructor(
         // NonCancellable so a cancelled caller (e.g. the settings screen closing) can't leave the
         // wipe half-applied — memory cleared but persisted rates surviving to resurrect later.
         mutex.withLock {
-            log(TAG) { "reset($profileId)" }
             trackers.remove(profileId)
             _estimates.value = _estimates.value - profileId
             drainStore.delete(profileId)
@@ -507,7 +504,6 @@ class BatteryEstimator @Inject constructor(
                     if (cadenceOk(key)) {
                         chargeRates = chargeRates + (slot.name to blended(key, chargeRates[slot.name], fit, history.size))
                         changed = true
-                        log(TAG, VERBOSE) { "Persisting charge rate for $profileId [$key]: ${"%.3f".format(fit)}/hr" }
                     }
                 }
                 // Per-band rates — charging is CC/CV, each regime learns its own speed.
@@ -519,7 +515,6 @@ class BatteryEstimator @Inject constructor(
                     val slotBands = chargeBands[slot.name].orEmpty() + (band.name to blended(key, stored, fit, history.size))
                     chargeBands = chargeBands + (slot.name to slotBands)
                     changed = true
-                    log(TAG, VERBOSE) { "Persisting charge band for $profileId [$key]: ${"%.3f".format(fit)}/hr" }
                 }
             } else {
                 // Same model-aware plausibility gate as display, so an implausibly fast fit isn't learned.
@@ -530,7 +525,6 @@ class BatteryEstimator @Inject constructor(
                         if (cadenceOk(key)) {
                             rates = rates + (key to blended(key, rates[key], fit, history.size))
                             changed = true
-                            log(TAG, VERBOSE) { "Persisting learned rate for $profileId [$key]: ${"%.3f".format(fit)}/hr" }
                         }
                     }
             }
@@ -549,7 +543,6 @@ class BatteryEstimator @Inject constructor(
                 if (cadenceOk(cadenceKey, always = pending != null)) {
                     listeningRates = listeningRates + (key to blended(cadenceKey, listeningRates[key], fit, samples))
                     changed = true
-                    log(TAG, VERBOSE) { "Persisting listening rate for $profileId [$key]: ${"%.3f".format(fit)}/hr" }
                 }
             }
         }

@@ -7,12 +7,7 @@ import com.google.android.play.core.review.ReviewInfo
 import com.google.android.play.core.review.ReviewManager
 import eu.darken.capod.common.coroutine.AppScope
 import eu.darken.capod.common.datastore.value
-import eu.darken.capod.common.debug.logging.Logging.Priority.ERROR
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.replayingShare
 import eu.darken.capod.common.flow.throttleLatest
 import eu.darken.capod.common.upgrade.UpgradeRepo
@@ -95,7 +90,6 @@ class GplayReviewTool @Inject constructor(
 
                     wakes++
                     val wakeIn = Duration.between(now, nextBoundary) + BOUNDARY_WAKE_MARGIN
-                    log(TAG) { "Eligibility: Re-evaluating in $wakeIn (boundary $nextBoundary)" }
                     delay(wakeIn.toMillis())
                 }
             }
@@ -105,7 +99,6 @@ class GplayReviewTool @Inject constructor(
         // AppScope (crashing the process) instead of reaching any downstream `catch`.
         .catch { e ->
             if (e is CancellationException) throw e
-            log(TAG, ERROR) { "Eligibility failed: ${e.asLog()}" }
             emit(false)
         }
 
@@ -127,14 +120,12 @@ class GplayReviewTool @Inject constructor(
 
             flow {
                 cachedVerdict?.let {
-                    log(TAG) { "Reusing cached probe verdict: $it" }
                     emit(it)
                     return@flow
                 }
 
                 while (true) {
                     if (probeRoundsStarted == FAILURE_RETRY_ROUNDS + 1) {
-                        log(TAG, WARN) { "Probe failed in all ${FAILURE_RETRY_ROUNDS + 1} rounds, giving up" }
                         emit(Verdict.TRANSIENT_FAILURE)
                         return@flow
                     }
@@ -167,7 +158,6 @@ class GplayReviewTool @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log(TAG, WARN) { "Probe $round:$attempt/$PROBE_ATTEMPTS failed: ${e.asLog()}" }
                 if (attempt < PROBE_ATTEMPTS) delay(probeRetryDelay.toMillis())
                 continue
             }
@@ -177,14 +167,11 @@ class GplayReviewTool @Inject constructor(
                 // stack concurrent quota-consuming requests against an already hung service, so the
                 // whole round is abandoned. The orphaned Task is tolerated, its completion resumes
                 // a cancelled continuation and is discarded.
-                log(TAG, WARN) { "Probe $round:$attempt/$PROBE_ATTEMPTS timed out, abandoning the round" }
                 return Verdict.TRANSIENT_FAILURE
             }
 
-            log(TAG) { "Probe $round:$attempt/$PROBE_ATTEMPTS returned ${info.desc()}" }
             return if (info.canShow) Verdict.AVAILABLE else Verdict.UNAVAILABLE_BY_PLAY
         }
-        log(TAG, WARN) { "Probe round $round gave up after $PROBE_ATTEMPTS attempts" }
         return Verdict.TRANSIENT_FAILURE
     }
 
@@ -193,7 +180,6 @@ class GplayReviewTool @Inject constructor(
         reviewAvailability,
         settings.reviewedAt.flow,
     ) { eligible, verdict, reviewedAt ->
-        log(TAG) { "State: eligible=$eligible, verdict=$verdict, reviewedAt=$reviewedAt" }
         ReviewTool.State(
             shouldAskForReview = eligible && verdict == Verdict.AVAILABLE,
             hasReviewed = reviewedAt != null,
@@ -203,7 +189,6 @@ class GplayReviewTool @Inject constructor(
         .onStart { emit(ReviewTool.State()) }
         .catch { e ->
             if (e is CancellationException) throw e
-            log(TAG, ERROR) { "State failed: ${e.asLog()}" }
             emit(ReviewTool.State())
         }
         .replayingShare(appScope)
@@ -217,7 +202,6 @@ class GplayReviewTool @Inject constructor(
     @Volatile private var dismissGeneration: Int = 0
 
     override suspend fun dismiss() {
-        log(TAG, INFO) { "dismiss()" }
         // Bumped before the write: an in-flight reviewNow has to see the dismiss immediately,
         // not once DataStore has persisted it.
         dismissGeneration++
@@ -225,10 +209,8 @@ class GplayReviewTool @Inject constructor(
     }
 
     override suspend fun reviewNow(activity: Activity) {
-        log(TAG, INFO) { "reviewNow($activity)" }
 
         if (!reviewLock.tryLock()) {
-            log(TAG, WARN) { "reviewNow(...) is already in progress, skipping" }
             return
         }
 
@@ -243,36 +225,29 @@ class GplayReviewTool @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 // A transient failure is not user intent: don't snooze the card, the next tap retries
-                log(TAG, ERROR) { "Failed to get a fresh ReviewInfo: ${e.asLog()}" }
                 return
             }
 
             if (reviewInfo == null) {
                 // A hang is not user intent either: persist nothing, the next tap retries
-                log(TAG, ERROR) { "Timed out requesting a fresh ReviewInfo" }
                 return
             }
-            log(TAG) { "reviewNow(...): Fresh ${reviewInfo.desc()}" }
 
             if (dismissGeneration != generation) {
-                log(TAG, WARN) { "Dismissed while we were requesting a fresh ReviewInfo, aborting" }
                 return
             }
 
             if (!reviewInfo.canShow) {
                 // Play's quota verdict, asking again right away would be pointless
-                log(TAG, WARN) { "Play says we can't show the prompt, snoozing" }
                 settings.lastDismissed.value(Instant.now())
                 return
             }
 
             if (activity.isFinishing || activity.isDestroyed) {
-                log(TAG, WARN) { "Activity is gone, aborting: $activity" }
                 return
             }
 
             if (dismissGeneration != generation) {
-                log(TAG, WARN) { "Dismissed before we could launch, aborting" }
                 return
             }
 
@@ -284,7 +259,6 @@ class GplayReviewTool @Inject constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    log(TAG, ERROR) { "Failed to launch review flow: ${e.asLog()}" }
                     return
                 }
 
@@ -292,17 +266,13 @@ class GplayReviewTool @Inject constructor(
                     // Far beyond any real review session: the sheet's Task is hung and must not hold
                     // the single-flight lock forever. The outcome is unknown, so nothing is persisted
                     // and the duration heuristic below is skipped.
-                    log(TAG, WARN) { "Timed out waiting for the review flow to finish" }
                     return
                 }
             }
-            log(TAG) { "Review completed after ${reviewTime}ms" }
 
             if (Duration.ofMillis(reviewTime) >= reviewMinDuration) {
-                log(TAG, INFO) { "Marking review as completed" }
                 settings.reviewedAt.value(Instant.now())
             } else {
-                log(TAG, INFO) { "Review was too quick, counting as dismiss" }
                 settings.lastDismissed.value(Instant.now())
             }
         } finally {
@@ -322,8 +292,6 @@ class GplayReviewTool @Inject constructor(
         val isSnoozed = Duration.between(lastDismissed ?: Instant.EPOCH, now) < SNOOZE_PERIOD
         val hasReviewed = reviewedAt != null
 
-        log(TAG) { "Eligibility: hasPaidForPro=$hasPaidForPro ($upgradedAt)" }
-        log(TAG) { "Eligibility: isSnoozed=$isSnoozed ($lastDismissed), hasReviewed=$hasReviewed ($reviewedAt)" }
 
         return hasPaidForPro && !isSnoozed && !hasReviewed
     }

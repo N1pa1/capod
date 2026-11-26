@@ -1,9 +1,6 @@
 package eu.darken.capod.reaction.core.charged
 
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.monitor.core.DeviceMonitor
 import eu.darken.capod.monitor.core.PodDevice
@@ -79,7 +76,6 @@ class ChargedReaction @Inject constructor(
                     if (previousConfig != null && previousConfig != config) {
                         // Scope/threshold changed: stale highwater slots and an already-shown
                         // notification don't fit the new settings — start evaluation over.
-                        log(TAG, INFO) { "Settings changed for ${profile.id} ($previousConfig -> $config), resetting" }
                         if (machine.process(Input.Reset) == Output.CANCEL) {
                             emit(Event.CancelNotification(profile.id))
                         }
@@ -100,19 +96,14 @@ class ChargedReaction @Inject constructor(
                     val phaseBefore = machine.phase
                     val output = machine.process(input)
                     if (machine.phase != phaseBefore) {
-                        log(TAG, VERBOSE) {
-                            "${profile.id}: $phaseBefore -> ${machine.phase} (output=$output, input=$input)"
-                        }
                     }
                     when (output) {
                         Output.SHOW -> {
                             val label = device?.label ?: profile.label
-                            log(TAG, INFO) { "Charge complete for ${profile.id} ($label) at $thresholdPercent%" }
                             emit(Event.ShowNotification(profile.id, label, thresholdPercent))
                         }
 
                         Output.CANCEL -> {
-                            log(TAG, INFO) { "Charging session over for ${profile.id}, cancelling notification" }
                             emit(Event.CancelNotification(profile.id))
                         }
 

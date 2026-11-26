@@ -4,9 +4,7 @@ import eu.darken.capod.common.MediaControl
 import eu.darken.capod.common.TimeSource
 import eu.darken.capod.common.bluetooth.BluetoothAddress
 import eu.darken.capod.common.coroutine.AppScope
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.monitor.core.DeviceMonitor
 import eu.darken.capod.monitor.core.PodDevice
@@ -151,7 +149,6 @@ class ConversationReaction @Inject constructor(
     private suspend fun onSpeakingStart(address: BluetoothAddress) {
         val primary = deviceMonitor.primaryDevice().first()
         if (primary?.address != address) {
-            log(TAG) { "START from $address ignored — not primary device (primary=${primary?.address})" }
             return
         }
         val action = primary.reactions.conversationAction
@@ -168,9 +165,7 @@ class ConversationReaction @Inject constructor(
                 // only place that recovery can happen.
                 if (current.kind is Kind.FocusHeld && !mediaControl.isDuckFocusHeld) {
                     val regained = mediaControl.requestDuckFocus()
-                    log(TAG, INFO) { "START from $address — duck focus was lost, re-requested (granted=$regained)" }
                 }
-                log(TAG) { "START from $address — already active ($action), keep-alive" }
                 return
             }
             // A different device started speaking while we were active — undo the old one first and
@@ -187,10 +182,8 @@ class ConversationReaction @Inject constructor(
                         val record = Active(nextId(), address, Kind.Paused, timeSource.elapsedRealtime())
                         active = record
                         armTimer(record, TimerPhase.STALE_BACKSTOP)
-                        log(TAG, INFO) { "START on $address → paused media" }
                     } else {
                         active = null
-                        log(TAG) { "START on $address → nothing playing, no pause" }
                     }
                 }
 
@@ -210,9 +203,6 @@ class ConversationReaction @Inject constructor(
                             )
                             active = record
                             armTimer(record, TimerPhase.STALE_BACKSTOP)
-                            log(TAG, INFO) {
-                                "START on $address → ducked volume ${outcome.priorVolume}→${outcome.appliedVolume}"
-                            }
                         }
 
                         is MediaControl.DuckOutcome.Unchanged -> {
@@ -230,16 +220,13 @@ class ConversationReaction @Inject constructor(
                                 )
                                 active = record
                                 armTimer(record, TimerPhase.STALE_BACKSTOP)
-                                log(TAG, INFO) { "START on $address → volume write ignored, holding duck focus" }
                             } else {
                                 active = null
-                                log(TAG) { "START on $address → duck no-op" }
                             }
                         }
 
                         MediaControl.DuckOutcome.Skipped -> {
                             active = null
-                            log(TAG) { "START on $address → duck no-op" }
                         }
                     }
                 }
@@ -260,7 +247,6 @@ class ConversationReaction @Inject constructor(
         val current = active ?: return
         if (current.owner != address) return
         armTimer(current, TimerPhase.STALE_BACKSTOP)
-        log(TAG) { "RESUME from $address — speech resumed, keep-alive" }
     }
 
     /**
@@ -280,7 +266,6 @@ class ConversationReaction @Inject constructor(
         mutex.withLock {
             val current = active ?: return
             if (current.owner != address) {
-                log(TAG) { "STOP from $address ignored — owner is ${current.owner}" }
                 return
             }
             // The 0x06 ear-detection frame may have arrived but not yet been processed by the
@@ -293,7 +278,6 @@ class ConversationReaction @Inject constructor(
                 // Ear change already seen → re-key artifact. Defer to the fuse; a re-onset cancels it.
                 isRecentEarTransition(address) -> {
                     armTimer(current, TimerPhase.WIND_DOWN_FUSE)
-                    log(TAG) { "STOP from $address during ear transition — deferring to fuse" }
                 }
                 // Corroborated by a preceding wind-down (3,0xB,4 / abort 7): a real end → resume now.
                 timerPhase == TimerPhase.WIND_DOWN_FUSE -> {
@@ -306,7 +290,6 @@ class ConversationReaction @Inject constructor(
                 // a real end.
                 else -> {
                     armTimer(current, TimerPhase.STOP_SETTLE)
-                    log(TAG) { "STOP from $address — uncorroborated, settling" }
                 }
             }
         }
@@ -328,16 +311,15 @@ class ConversationReaction @Inject constructor(
                 val age = timeSource.elapsedRealtime() - record.at
                 when {
                     applyAgeGuard && age.milliseconds > PAUSE_RESUME_WINDOW ->
-                        log(TAG) { "$reason — resume skipped (stale, ${age}ms)" }
+                        {}
                     primary?.address != record.owner ->
-                        log(TAG) { "$reason — resume skipped (primary switched)" }
+                        {}
                     wornForResume(primary) == false ->
-                        log(TAG) { "$reason — resume skipped (not worn)" }
+                        {}
                     mediaControl.isPlaying ->
-                        log(TAG) { "$reason — resume skipped (already playing)" }
+                        {}
                     else -> {
                         mediaControl.sendPlay()
-                        log(TAG, INFO) { "$reason → resumed media" }
                     }
                 }
             }
@@ -388,7 +370,7 @@ class ConversationReaction @Inject constructor(
         when (val kind = record.kind) {
             is Kind.Ducked -> revertDuck(kind, reason)
             is Kind.FocusHeld -> revertFocus(kind, reason)
-            is Kind.Paused -> log(TAG) { "Clearing pause ($reason) — leaving playback as-is" }
+            is Kind.Paused -> Unit
         }
     }
 
@@ -399,19 +381,16 @@ class ConversationReaction @Inject constructor(
         // baseline ratchet down across conversations. Restoring deterministically to the level we
         // saved at engage avoids that; the trade-off is overriding a deliberate mid-conversation
         // volume change (rare). Matches librepods' unconditional restore.
-        log(TAG, INFO) { "Restoring volume to ${kind.priorVolume} (ducked to ${kind.appliedVolume}, now ${mediaControl.currentMusicVolume()}, $reason)" }
         mediaControl.restoreMusicVolume(kind.priorVolume)
     }
 
     private fun revertFocus(kind: Kind.FocusHeld, reason: String) {
         mediaControl.abandonDuckFocus()
-        log(TAG, INFO) { "Released duck focus ($reason)" }
         // Late-write guard: a device may apply the volume write asynchronously. The read-back showed
         // equality, so we took the focus path — if the write landed afterwards, teardown would leave
         // the stream index permanently lowered. Restore ONLY when the level is below what we found.
         val current = mediaControl.currentMusicVolume()
         if (current < kind.priorVolume) {
-            log(TAG, INFO) { "Restoring volume to ${kind.priorVolume} (late write landed at $current, $reason)" }
             mediaControl.restoreMusicVolume(kind.priorVolume)
         }
     }
@@ -460,7 +439,6 @@ class ConversationReaction @Inject constructor(
         timerPhase = null
         if (phase == TimerPhase.STOP_SETTLE && isRecentEarTransition(record.owner)) {
             armTimer(record, TimerPhase.WIND_DOWN_FUSE)
-            log(TAG) { "STOP settle elapsed for ${record.owner} — ear transition appeared, deferring to fuse" }
             return
         }
         active = null

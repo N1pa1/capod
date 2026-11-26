@@ -5,11 +5,7 @@ import com.android.billingclient.api.BillingClient.BillingResponseCode
 import com.android.billingclient.api.BillingResult
 import com.android.billingclient.api.Purchase
 import eu.darken.capod.common.coroutine.AppScope
-import eu.darken.capod.common.debug.Bugs
-import eu.darken.capod.common.debug.logging.Logging.Priority.*
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.common.upgrade.core.billing.client.BillingClientException
 import eu.darken.capod.common.upgrade.core.billing.client.BillingConnection
@@ -132,7 +128,6 @@ class BillingManager @Inject constructor(
 
                                 failStreak = 0
                                 connectionHolder.value = connection
-                                log(TAG, INFO) { "Billing connection established" }
                                 // AFTER publishing: a partial refresh is still a usable connection
                                 // (a pending-only cold start must not starve billingData), but its
                                 // bookkeeping — episode clock, dead-binder teardown — has to run,
@@ -150,7 +145,6 @@ class BillingManager @Inject constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    log(TAG, WARN) { "Billing connection failed: ${e.asLog()}" }
                     // A failed iteration is a fresh reconciliation that couldn't confirm Pro — signal
                     // it (with its occurrence time) so the entitlement layer can advance the grace
                     // episode clock even when no explicit refresh() caller is watching. Superseded
@@ -166,7 +160,6 @@ class BillingManager @Inject constructor(
                 ensureActive()
                 failStreak++
                 val backoffMs = if (failStreak >= 5) MAX_BACKOFF_MS else 2_000L shl (2 * (failStreak - 1))
-                log(TAG) { "Billing reconnect backoff: streak=$failStreak, waiting ${backoffMs}ms" }
                 // Interruptible backoff: demand that is newer than this attempt AND not yet served
                 // skips the wait — a user who just fixed their Play situation shouldn't wait out
                 // the timer. The demandAtStart comparison limits a still-waiting caller to one
@@ -195,7 +188,6 @@ class BillingManager @Inject constructor(
     private fun <T> Flow<T>.resubscribeOnFailure(label: String, onRecover: () -> Unit = {}): Flow<T> =
         retryWhen { cause, _ ->
             if (cause is CancellationException) return@retryWhen false
-            log(TAG, ERROR) { "$label failed, resubscribing: ${cause.asLog()}" }
             delay(SHARE_RETRY_MS)
             onRecover()
             true
@@ -260,20 +252,6 @@ class BillingManager @Inject constructor(
         .resubscribeOnFailure("freshBillingData-share")
         .shareIn(scope, SharingStarted.Eagerly, replay = 1)
 
-    // Tokens we've already SUCCESSFULLY acknowledged this process. LOG-LEVEL HINT ONLY: it selects
-    // INFO (first ack) vs DEBUG (idempotent repeat) and MUST NOT gate the acknowledgePurchase call
-    // below. The immutable Purchase snapshot keeps reporting isAcknowledged=false until a fresh Play
-    // query supersedes it, so the ack re-fires every emission until then; re-acking is a documented
-    // no-op on Play's side, whereas skipping a needed ack gets the purchase auto-refunded after 3
-    // days -- so the ack stays unconditional and this set only quiets the log spam. Confined by
-    // ackMutex (the collector's pass and explicit sweeps both run under it).
-    private val loggedAckTokens = mutableSetOf<String>()
-
-    // Tokens whose PERMANENT ack failure was already reported. Play will keep rejecting these
-    // (developer error, item not owned, unsupported feature), so the bug report fires once per token
-    // instead of once per pass. Same ackMutex confinement as loggedAckTokens.
-    private val reportedAckFailures = mutableSetOf<String>()
-
     // At most one reschedule timer in flight: repeated failures must not stack timers.
     private val ackRetryPending = MutableStateFlow(false)
 
@@ -290,10 +268,8 @@ class BillingManager @Inject constructor(
             // flow-plumbing failures only -- the collector must live for the whole process.
             .retryWhen { cause, _ ->
                 if (cause is CancellationException) {
-                    log(TAG) { "Ack collector was cancelled (appScope died)" }
                     return@retryWhen false
                 }
-                log(TAG, ERROR) { "Ack collector failed, restarting: ${cause.asLog()}" }
                 delay(ACK_CHAIN_RETRY_MS)
                 true
             }
@@ -317,14 +293,13 @@ class BillingManager @Inject constructor(
             // PERMANENTLY, so an unfiltered pass would fire a bug report for every pending purchase,
             // every pass — and there is nothing to acknowledge until the payment completes anyway.
             if (!it.isPurchased) {
-                log(TAG) { "Not acknowledgeable yet: ${it.redacted()}" }
                 return@filter false
             }
 
             val needsAck = !it.isAcknowledged
 
-            if (needsAck) log(TAG) { "Needs ACK: ${it.redacted()}" }
-            else log(TAG) { "Already ACK'ed: ${it.redacted()}" }
+            if (needsAck) Unit
+            else Unit
 
             needsAck
         }
@@ -340,7 +315,6 @@ class BillingManager @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log(TAG, WARN) { "Failed to arm ack safety net: ${e.asLog()}" }
             }
         }
 
@@ -348,11 +322,6 @@ class BillingManager @Inject constructor(
         var permanentFailures = 0
 
         for (purchase in needAck) {
-            // First ack of a token is INFO; idempotent repeats drop to DEBUG. This never gates the
-            // ack -- acknowledgePurchase runs regardless of set membership.
-            val ackPriority = if (purchase.purchaseToken in loggedAckTokens) DEBUG else INFO
-            log(TAG, ackPriority) { "Acknowledging purchase: ${purchase.redacted()}" }
-
             var outcome = AckOutcome.TRANSIENT
             var abortPass = false
 
@@ -367,7 +336,6 @@ class BillingManager @Inject constructor(
                     if (acked != null) {
                         AckOutcome.SUCCESS
                     } else {
-                        log(TAG, WARN) { "Ack attempt $attempt timed out: ${purchase.redacted()}" }
                         AckOutcome.TRANSIENT
                     }
                 } catch (e: CancellationException) {
@@ -380,29 +348,21 @@ class BillingManager @Inject constructor(
                             // Connection-level condition: every other purchase in this pass would
                             // fail the same way. The reschedule keeps re-attempting later -- unlike
                             // before, this no longer permanently kills the ack retries.
-                            log(TAG, WARN) { "BILLING_UNAVAILABLE, aborting ack pass:\n${e.asLog()}" }
                             abortPass = true
                             AckOutcome.TRANSIENT
                         }
 
                         (code != null && code in PERMANENT_ACK_CODES) || e !is BillingException -> {
-                            reportPermanentAckFailure(purchase, e)
                             AckOutcome.PERMANENT
                         }
 
                         else -> {
-                            log(TAG, WARN) { "Ack attempt $attempt failed: ${purchase.redacted()}\n${e.asLog()}" }
                             AckOutcome.TRANSIENT
                         }
                     }
                 }
 
-                if (outcome == AckOutcome.SUCCESS) {
-                    // Only after a *successful* ack: a failed one never lands here, so it stays loud
-                    // and retryable.
-                    loggedAckTokens.add(purchase.purchaseToken)
-                    break
-                }
+                if (outcome == AckOutcome.SUCCESS) break
                 if (outcome == AckOutcome.PERMANENT || abortPass) break
                 // 3s, 6s -- `attempt` starts at 1, deliberately no zero-delay first retry.
                 if (attempt < ACK_MAX_ATTEMPTS) delay(ACK_RETRY_DELAY_MS * attempt)
@@ -415,9 +375,6 @@ class BillingManager @Inject constructor(
 
         // Permanent failures never arm the timer -- only organic fresh-data signals re-attempt them.
         if (transientFailures > 0) {
-            log(TAG, ERROR) {
-                "$transientFailures purchase(s) left unacknowledged, re-driving in ${ACK_RESCHEDULE_MS}ms"
-            }
             scheduleAckRetry()
         }
 
@@ -435,13 +392,11 @@ class BillingManager @Inject constructor(
      * on it. Never throws except cancellation.
      */
     suspend fun ensureAllAcknowledged(): AckSweepResult {
-        log(TAG) { "ensureAllAcknowledged()" }
         val fresh = try {
             useConnection { refreshPurchases() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            log(TAG, WARN) { "ensureAllAcknowledged(): refresh failed: ${e.asLog()}" }
             return AckSweepResult.RETRY
         }
         // Same bookkeeping every other refresh exit owes: grace episode clock + dead-binder teardown.
@@ -457,22 +412,10 @@ class BillingManager @Inject constructor(
         }
     }
 
-    // A purchase Play will keep rejecting: report it once per token, then stay quiet. The pass still
-    // re-attempts it whenever fresh Play data arrives -- the ack is never skipped, only the noise is.
-    private fun reportPermanentAckFailure(purchase: Purchase, error: Exception) {
-        if (reportedAckFailures.add(purchase.purchaseToken)) {
-            log(TAG, ERROR) { "Permanent ack failure for ${purchase.redacted()}:\n${error.asLog()}" }
-            Bugs.report(TAG, "Failed to acknowledge purchase", RuntimeException("Failed to acknowledge purchase", error))
-        } else {
-            log(TAG, WARN) { "Permanent ack failure (already reported) for ${purchase.redacted()}" }
-        }
-    }
-
     // Arms the re-drive timer at most once: further failures while it is pending join the same
     // scheduled pass instead of stacking timers.
     private fun scheduleAckRetry() {
         if (!ackRetryPending.compareAndSet(expect = false, update = true)) {
-            log(TAG) { "Ack retry already scheduled" }
             return
         }
         scope.launch {
@@ -492,7 +435,6 @@ class BillingManager @Inject constructor(
             (it as? BillingClientException) ?: (it.cause as? BillingClientException)
         }
         if (clientError != null && clientError.result.responseCode in INVALIDATING_CODES) {
-            log(TAG, WARN) { "Refresh reported the connection dead (${clientError.result.responseCode}), invalidating." }
             invalidations.trySend(Unit)
         }
     }
@@ -510,7 +452,6 @@ class BillingManager @Inject constructor(
             // never now-at-send: a confirmation that committed between this refresh and the send
             // (e.g. a pending payment completing) must stay NEWER than this failure, or the grace
             // episode it closed would be reopened.
-            log(TAG, WARN) { "Partial refresh without a confirmed Pro purchase at ${refresh.occurredAt}" }
             connectionFailuresChannel.trySend(refresh.occurredAt)
         }
     }
@@ -535,7 +476,6 @@ class BillingManager @Inject constructor(
             val clientError = (e as? BillingClientException) ?: (e.cause as? BillingClientException)
             if (clientError != null && clientError.result.responseCode in INVALIDATING_CODES && used != null) {
                 if (connectionHolder.compareAndSet(used, null)) {
-                    log(TAG, WARN) { "Connection reported dead by action (${clientError.result.responseCode}), invalidating." }
                     invalidations.trySend(Unit)
                 }
             }
@@ -548,9 +488,7 @@ class BillingManager @Inject constructor(
     }
 
     suspend fun querySkus(vararg skus: Sku): Collection<SkuDetails> = useConnection {
-        log(TAG) { "querySkus(): $skus..." }
         querySkus(*skus).also {
-            log(TAG) { "querySkus(): $it" }
         }
     }
 
@@ -560,11 +498,10 @@ class BillingManager @Inject constructor(
                 launchBillingFlow(activity, sku, offer)
             }
         } catch (e: CancellationException) {
-            // Not an error: routing this into Bugs.report (or mapping it) would fake telemetry
+            // This is an expected merchandising state, not a billing failure.
             // and break structured cancellation.
             throw e
         } catch (e: Exception) {
-            log(TAG, WARN) { "Failed to start IAP flow:\n${e.asLog()}" }
             // Expected environmental/user situations — user-facing handling only, no bug report.
             // ITEM_ALREADY_OWNED is auto-handled by UpgradeRepoGplay (restore instead of error).
             val ignoredCodes = listOf(
@@ -575,10 +512,8 @@ class BillingManager @Inject constructor(
             )
             when {
                 e !is BillingException -> {
-                    Bugs.report(TAG, "State exception for $sku, U", RuntimeException("State exception for $sku, U", e))
                 }
                 e is BillingClientException && !e.result.responseCode.let { ignoredCodes.contains(it) } -> {
-                    Bugs.report(TAG, "Client exception for $sku", RuntimeException("Client exception for $sku", e))
                 }
             }
 
@@ -587,7 +522,6 @@ class BillingManager @Inject constructor(
     }
 
     suspend fun refresh(): BillingData {
-        log(TAG) { "refresh()" }
         // Query in the caller's context and return the result directly, so callers get the fresh
         // purchases (and any billing error) with a real happens-before instead of racing the
         // shared upgradeInfo replay cache. The freshBillingData emission happens inside the
@@ -601,7 +535,6 @@ class BillingManager @Inject constructor(
     // reconciliation throws (user-friendly-mapped) instead of returning what it happened to find —
     // a gate must be able to tell "not owned" apart from "couldn't verify" and fail closed.
     suspend fun refreshStrict(): BillingData {
-        log(TAG) { "refreshStrict()" }
         val fresh = useConnection { refreshPurchases() }
         // A gate that hit a dying connection must still trigger the reconnect (the throw below
         // bypasses useConnection's detection, which already returned), or every later purchase
@@ -612,7 +545,6 @@ class BillingManager @Inject constructor(
             // partialError is set for every incomplete refresh; the fallback only exists so a
             // future incompleteness without a captured cause still fails closed instead of passing.
             val error = fresh.partialError ?: BillingException("Purchase refresh was incomplete")
-            log(TAG, WARN) { "refreshStrict() incomplete: ${error.asLog()}" }
             throw error.tryMapUserFriendly()
         }
         return BillingData.from(fresh.purchases)

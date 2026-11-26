@@ -5,10 +5,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import eu.darken.capod.common.debug.logging.Logging.Priority.ERROR
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.monitor.core.PodDevice
 import eu.darken.capod.monitor.core.battery.BatteryEstimate
 import eu.darken.capod.profiles.core.ProfileId
@@ -91,7 +88,6 @@ internal fun rememberWidgetInputs(
 
 private fun <T> Flow<T>.retryLogged(name: String, retryDelay: Duration): Flow<T> = retryWhen { cause, attempt ->
     if (cause is CancellationException) return@retryWhen false
-    log(TAG, ERROR) { "$name flow failed (attempt=$attempt), retrying in $retryDelay: ${cause.asLog()}" }
     delay(retryDelay)
     true
 }

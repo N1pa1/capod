@@ -7,11 +7,7 @@ import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingResult
 import com.android.billingclient.api.PendingPurchasesParams
 import dagger.hilt.android.qualifiers.ApplicationContext
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.common.upgrade.core.billing.BillingException
 import kotlinx.coroutines.channels.awaitClose
@@ -47,7 +43,7 @@ class BillingConnectionProvider @Inject constructor(
             )
             setListener { result, purchases ->
                 connectionRef?.onPurchasesUpdated(result, purchases)
-                    ?: log(TAG, WARN) { "onPurchasesUpdated(code=${result.responseCode}) before setup finished?!" }
+                    ?: Unit
             }
         }.build()
 
@@ -58,13 +54,9 @@ class BillingConnectionProvider @Inject constructor(
             close(BillingException("Billing client setup timed out"))
         }
 
-        log(TAG, VERBOSE) { "startConnection(...)" }
         client.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result: BillingResult) {
                 setupTimeout.cancel()
-                log(TAG, VERBOSE) {
-                    "onBillingSetupFinished(code=${result.responseCode}, message=${result.debugMessage})"
-                }
 
                 when (result.responseCode) {
                     BillingResponseCode.OK -> {
@@ -80,20 +72,16 @@ class BillingConnectionProvider @Inject constructor(
             }
 
             override fun onBillingServiceDisconnected() {
-                log(TAG) { "onBillingServiceDisconnected() " }
                 close(BillingException("Billing service disconnected"))
             }
         })
 
-        log(TAG) { "Awaiting close." }
         awaitClose {
             try {
-                log(TAG) { "Stopping billing client connection" }
                 // Complete the event channels first so consumers stop waiting on a dead connection.
                 connectionRef?.close()
                 client.endConnection()
             } catch (e: Exception) {
-                log(TAG, WARN) { "Couldn't end billing client connection: ${e.asLog()}" }
             }
         }
     }.setupCommonEventHandlers(TAG) { "provider" }

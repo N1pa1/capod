@@ -7,10 +7,7 @@ import androidx.work.ListenableWorker.Result
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.upgrade.core.billing.BillingManager
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -37,13 +34,11 @@ class PurchaseAckWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         val expiresAt = inputData.getLong(KEY_EXPIRES_AT, 0L)
-        log(TAG) { "doWork(): attempt=$runAttemptCount, expiresAt=$expiresAt" }
 
         if (!isWorthSweeping(System.currentTimeMillis(), expiresAt)) {
             // Past Play's refund deadline (or malformed input): retrying can't achieve anything.
             // failure() is deliberate over success() — it is visible in WorkManager diagnostics,
             // and a completed state lets a later KEEP enqueue insert fresh work.
-            log(TAG, WARN) { "doWork(): deadline passed, giving up" }
             return Result.failure()
         }
 
@@ -54,7 +49,6 @@ class PurchaseAckWorker @AssistedInject constructor(
         val sweep = withTimeoutOrNull(SWEEP_TIMEOUT_MS) {
             billingManager.ensureAllAcknowledged()
         }
-        log(TAG, INFO) { "doWork(): sweep=$sweep" }
 
         return mapSweep(sweep, System.currentTimeMillis(), expiresAt)
     }

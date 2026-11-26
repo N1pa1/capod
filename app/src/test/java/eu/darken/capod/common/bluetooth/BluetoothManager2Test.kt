@@ -31,6 +31,7 @@ class BluetoothManager2Test : BaseTest() {
     }
     private val btAdapter = mockk<BluetoothAdapter>().apply {
         every { bondedDevices } returns setOf(deviceA, deviceB)
+        every { isEnabled } returns true
     }
     private val btManager = mockk<BluetoothManager>().apply {
         every { adapter } returns btAdapter

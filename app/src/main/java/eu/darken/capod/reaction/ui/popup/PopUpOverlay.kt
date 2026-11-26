@@ -35,8 +35,7 @@ import androidx.compose.ui.unit.dp
 import eu.darken.capod.common.compose.Preview2
 import eu.darken.capod.common.compose.PreviewWrapper
 import eu.darken.capod.common.compose.preview.MockPodDataProvider
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.monitor.core.PodDevice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -182,7 +181,6 @@ fun PopUpOverlay(
                             val dragged = state.draggedFraction
                             val velocity = velocityTracker.calculateVelocity().y
                             if (dragged >= PopUpOverlayState.DISMISS_DRAG_FRACTION || velocity >= dismissVelocityPx) {
-                                log(TAG) { "Swiped down (fraction=$dragged, velocity=$velocity), closing" }
                                 currentOnClose()
                             } else {
                                 dragScope.launch { state.animateToRest() }
@@ -192,7 +190,6 @@ fun PopUpOverlay(
                     },
                     onDragCancel = {
                         if (dragging && currentTarget.visible) {
-                            log(TAG) { "Drag cancelled, springing back" }
                             dragScope.launch { state.animateToRest() }
                         }
                         dragging = false

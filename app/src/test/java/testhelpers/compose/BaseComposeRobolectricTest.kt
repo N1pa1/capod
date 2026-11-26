@@ -2,7 +2,6 @@ package testhelpers.compose
 
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
-import eu.darken.capod.common.debug.logging.Logging
 import io.mockk.unmockkAll
 import org.junit.AfterClass
 import org.junit.Rule
@@ -10,7 +9,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import testhelpers.TestApplication
-import testhelpers.logging.JUnitLogger
 
 /**
  * Base class for JVM Compose UI tests.
@@ -30,11 +28,6 @@ abstract class BaseComposeRobolectricTest {
     @get:Rule
     val composeRule: ComposeContentTestRule = createComposeRule()
 
-    init {
-        Logging.clearAll()
-        Logging.install(JUnitLogger())
-    }
-
     companion object {
         // Class-level cleanup (not @After) so it cannot race the Compose rule's
         // per-test teardown. Mirrors BaseTest's @AfterAll behavior for JUnit 4.
@@ -42,7 +35,6 @@ abstract class BaseComposeRobolectricTest {
         @AfterClass
         fun afterClass() {
             unmockkAll()
-            Logging.clearAll()
         }
     }
 }

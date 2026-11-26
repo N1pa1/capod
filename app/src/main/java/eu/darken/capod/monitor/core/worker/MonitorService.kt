@@ -16,12 +16,7 @@ import eu.darken.capod.common.bluetooth.BluetoothDevice2
 import eu.darken.capod.common.bluetooth.BluetoothManager2
 import eu.darken.capod.common.coroutine.AppScope
 import eu.darken.capod.common.coroutine.DispatcherProvider
-import eu.darken.capod.common.debug.Bugs
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.common.flow.throttleLatest
 import eu.darken.capod.common.hasApiLevel
@@ -30,6 +25,7 @@ import eu.darken.capod.main.core.MonitorMode
 import eu.darken.capod.main.core.PermissionTool
 import eu.darken.capod.main.ui.widget.WidgetManager
 import eu.darken.capod.main.ui.widget.widgetRefreshTriggers
+import eu.darken.capod.monitor.core.BackgroundWorkPolicy
 import eu.darken.capod.monitor.core.DeviceMonitor
 import eu.darken.capod.monitor.core.MonitorCoroutineScope
 import eu.darken.capod.monitor.core.battery.BatteryEstimate
@@ -138,13 +134,11 @@ class MonitorService : Service() {
         } catch (e: IllegalStateException) {
             @Suppress("NewApi")
             if (Build.VERSION.SDK_INT >= 31 && e is ForegroundServiceStartNotAllowedException) {
-                log(TAG, WARN) { "Foreground service start denied by OS: ${e.message}" }
                 false
             } else {
                 throw e
             }
         } catch (e: SecurityException) {
-            log(TAG, WARN) { "Foreground service start denied (security): ${e.message}" }
             false
         }
     }
@@ -155,7 +149,6 @@ class MonitorService : Service() {
      */
     internal fun postPrimaryNotification(notification: Notification) {
         if (destroyed) {
-            log(TAG, VERBOSE) { "Skipping notification post, service is being destroyed." }
             return
         }
         lastNotification = notification
@@ -172,8 +165,6 @@ class MonitorService : Service() {
             try {
                 super.onCreate()
             } catch (e: Exception) {
-                log(TAG, WARN) { "Hilt DI failed in onCreate() (foreground denied): ${e.asLog()}" }
-                Bugs.report(tag = TAG, "Hilt DI failed in onCreate() (foreground denied)", exception = e)
             }
             return
         }
@@ -181,14 +172,11 @@ class MonitorService : Service() {
         try {
             super.onCreate()
         } catch (e: Exception) {
-            log(TAG, WARN) { "Hilt DI failed in onCreate(), stopping service: ${e.asLog()}" }
-            Bugs.report(tag = TAG, "Hilt DI failed in onCreate()", exception = e)
             foregroundStartFailed = true
             stopSelf()
             return
         }
         injectionComplete = true
-        log(TAG, VERBOSE) { "onCreate()" }
 
         // Replace early notification with the full one from injected MonitorNotifications.
         // Failure here is non-fatal — the service is already foreground from the early call.
@@ -216,10 +204,8 @@ class MonitorService : Service() {
             return START_NOT_STICKY
         }
 
-        log(TAG, VERBOSE) { "onStartCommand(intent=$intent, flags=$flags, startId=$startId)" }
 
         if (foregroundStartFailed) {
-            log(TAG, WARN) { "Skipping monitor start, foreground promotion was denied." }
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -227,7 +213,6 @@ class MonitorService : Service() {
         val forceStart = intent?.getBooleanExtra(EXTRA_FORCE_START, false) ?: false
 
         if (monitoringJob?.isActive == true && !forceStart) {
-            log(TAG) { "Already monitoring and forceStart=false, keeping current session." }
             // Fresh evidence of activity: re-arm any pending teardown countdown.
             startSignal.value++
             return START_STICKY
@@ -244,15 +229,11 @@ class MonitorService : Service() {
             try {
                 doMonitor()
             } catch (e: CancellationException) {
-                log(TAG) { "Monitor cancelled." }
             } catch (e: Exception) {
-                Bugs.report(tag = TAG, "Monitor failed", exception = e)
             } finally {
                 if (monitorGeneration == generation) {
-                    log(TAG) { "Monitor finished, stopping service." }
                     stopSelf()
                 } else {
-                    log(TAG) { "Monitor replaced, not stopping service." }
                 }
             }
         }
@@ -270,7 +251,6 @@ class MonitorService : Service() {
 
         val permissionsMissingOnStart = permissionTool.missingScanPermissions.first()
         if (permissionsMissingOnStart.isNotEmpty()) {
-            log(TAG, WARN) { "Aborting, missing scan permissions: $permissionsMissingOnStart" }
             return
         }
 
@@ -339,14 +319,12 @@ class MonitorService : Service() {
                 }
             }
             .catch {
-                log(TAG, WARN) { "Pod Flow failed:\n${it.asLog()}" }
             }
             .launchIn(monitorScope)
 
         val modeStates = permissionTool.missingScanPermissions
             .flatMapLatest { missingPermsFlow ->
                 if (missingPermsFlow.isNotEmpty()) {
-                    log(TAG, WARN) { "Aborting, scan permissions are missing: $missingPermsFlow" }
                     monitorScope.coroutineContext.cancelChildren()
                     emptyFlow()
                 } else {
@@ -355,8 +333,9 @@ class MonitorService : Service() {
                         profilesRepo.profiles,
                         bluetoothManager.connectedDevices,
                         aapConnectionManager.allStates,
-                    ) { mode, profiles, devices, aapStates ->
-                        buildMonitorModeState(mode, profiles, devices, aapStates)
+                        bluetoothManager.isBluetoothEnabled,
+                    ) { mode, profiles, devices, aapStates, isBluetoothEnabled ->
+                        buildMonitorModeState(mode, profiles, devices, aapStates, isBluetoothEnabled)
                     }
                 }
             }
@@ -370,7 +349,6 @@ class MonitorService : Service() {
             onTeardown = { monitorScope.coroutineContext.cancelChildren() },
         )
             .catch {
-                log(TAG, WARN) { "MonitorMode Flow failed:\n${it.asLog()}" }
             }
             .launchIn(monitorScope)
 
@@ -384,22 +362,22 @@ class MonitorService : Service() {
                 }
             }
             .setupCommonEventHandlers(TAG) { "popUpReaction" }
-            .catch { log(TAG, WARN) { "popUpReaction failed:\n${it.asLog()}" } }
+            .catch { Unit }
             .launchIn(monitorScope)
 
         playPause.monitor()
             .setupCommonEventHandlers(TAG) { "playPause" }
-            .catch { log(TAG, WARN) { "playPause failed:\n${it.asLog()}" } }
+            .catch { Unit }
             .launchIn(monitorScope)
 
         autoConnect.monitor()
             .setupCommonEventHandlers(TAG) { "autoConnect" }
-            .catch { log(TAG, WARN) { "autoConnect failed:\n${it.asLog()}" } }
+            .catch { Unit }
             .launchIn(monitorScope)
 
         sleepReaction.monitor()
             .setupCommonEventHandlers(TAG) { "sleepReaction" }
-            .catch { log(TAG, WARN) { "sleepReaction failed:\n${it.asLog()}" } }
+            .catch { Unit }
             .launchIn(monitorScope)
 
         chargedReaction.monitor()
@@ -416,7 +394,7 @@ class MonitorService : Service() {
                 }
             }
             .setupCommonEventHandlers(TAG) { "chargedReaction" }
-            .catch { log(TAG, WARN) { "chargedReaction failed:\n${it.asLog()}" } }
+            .catch { Unit }
             .launchIn(monitorScope)
 
         caseLowReminderReaction.monitor()
@@ -436,17 +414,17 @@ class MonitorService : Service() {
                 }
             }
             .setupCommonEventHandlers(TAG) { "caseLowReminder" }
-            .catch { log(TAG, WARN) { "caseLowReminder failed:\n${it.asLog()}" } }
+            .catch { Unit }
             .launchIn(monitorScope)
 
         conversationReaction.monitor()
             .setupCommonEventHandlers(TAG) { "conversationReaction" }
-            .catch { log(TAG, WARN) { "conversationReaction failed:\n${it.asLog()}" } }
+            .catch { Unit }
             .launchIn(monitorScope)
 
         batteryEstimator.monitor()
             .setupCommonEventHandlers(TAG) { "batteryEstimator" }
-            .catch { log(TAG, WARN) { "batteryEstimator failed:\n${it.asLog()}" } }
+            .catch { Unit }
             .launchIn(monitorScope)
 
         widgetRefreshTriggers(
@@ -455,20 +433,16 @@ class MonitorService : Service() {
             estimates = batteryEstimator.estimates,
         )
             .onEach {
-                log(TAG, VERBOSE) { "Devices changed, refreshing widgets." }
                 widgetManager.refreshWidgets()
             }
             .setupCommonEventHandlers(TAG) { "widgetRefresh" }
-            .catch { log(TAG, WARN) { "widgetRefresh failed:\n${it.asLog()}" } }
+            .catch { Unit }
             .launchIn(monitorScope)
 
-        log(TAG, VERBOSE) { "Monitor job is active" }
         monitorJob.join()
-        log(TAG, VERBOSE) { "Monitor job quit" }
     }
 
     override fun onDestroy() {
-        log(TAG, VERBOSE) { "onDestroy()" }
         // Set before cancelling: cancellation doesn't await the collectors, so one already past its
         // suspension point can still reach postPrimaryNotification() and re-post what we just took
         // down. The flag makes that post a no-op instead.
@@ -479,14 +453,12 @@ class MonitorService : Service() {
             try {
                 chargedReactionNotifications.cancelAll()
             } catch (e: Exception) {
-                log(TAG, WARN) { "Failed to cancel charged notifications: ${e.message}" }
             }
             val snapshot = latestNotificationSettings
             if (snapshot.useExtraNotification && !snapshot.keepAfterDisconnect) {
                 try {
                     notificationManager.cancel(MonitorNotifications.NOTIFICATION_ID_CONNECTED)
                 } catch (e: Exception) {
-                    log(TAG, WARN) { "Failed to cancel connected notification: ${e.message}" }
                 }
             }
             // Defence in depth: AOSP reaps the FGS notification on destroy by itself (verified on
@@ -498,16 +470,13 @@ class MonitorService : Service() {
                 stopForeground(Service.STOP_FOREGROUND_REMOVE)
                 notificationManager.cancel(MonitorNotifications.NOTIFICATION_ID)
             } catch (e: Exception) {
-                log(TAG, WARN) { "Failed to cancel monitor notification: ${e.message}" }
             }
             // Live widget updates end with this session. Re-render once so widgets drop the last live frame.
             try {
                 appScope.launch { widgetManager.refreshWidgets() }
             } catch (e: Exception) {
-                log(TAG, WARN) { "Failed to schedule final widget refresh: ${e.message}" }
             }
         } else {
-            log(TAG, WARN) { "onDestroy: Skipping notification cleanup, injection was incomplete." }
         }
 
         super.onDestroy()
@@ -533,15 +502,11 @@ internal data class MonitorModeState(
     val knownAddresses: Set<BluetoothAddress>,
     val connectedAddresses: Set<BluetoothAddress>,
     val hasAapSession: Boolean,
+    val isBluetoothEnabled: Boolean,
 )
 
 /**
- * Decides whether a monitor session may keep running. In [MonitorMode.AUTOMATIC] with nothing
- * connected the teardown runs [timeoutMillis] after the state was seen.
- *
- * [startSignal] is bumped by a start request that found a live session and short-circuited. The
- * bump restarts this flow, arming a fresh window, and the pre-teardown re-check covers the case
- * where the bump lands while the expired countdown is already unwinding.
+ * Bluetooth and at least one connected pod are mandatory in every mode.
  */
 internal fun monitorModeFlow(
     tag: String,
@@ -549,42 +514,18 @@ internal fun monitorModeFlow(
     startSignal: StateFlow<Long>,
     timeoutMillis: Long = 15 * 1000,
     onTeardown: () -> Unit,
-): Flow<Unit> = combine(modeStates, startSignal) { state, signal ->
-    state to signal
-}.flatMapLatest { (state, armedSignal) ->
-    log(tag) { "Monitor mode: ${state.mode}" }
-    log(tag) { "connectedAddresses: ${state.connectedAddresses}" }
-    log(tag) { "knownAddresses: ${state.knownAddresses}" }
-
-    when (state.mode) {
-        MonitorMode.MANUAL -> flow<Unit> {
-            onTeardown()
-        }
-
-        MonitorMode.ALWAYS -> emptyFlow()
-        MonitorMode.AUTOMATIC -> flow {
-            when {
-                !state.hasProfiles && state.connectedAddresses.isNotEmpty() -> {
-                    log(tag, WARN) { "Main device address not set, staying alive while any is connected" }
-                }
-
-                state.knownAddresses.any { it in state.connectedAddresses } || state.hasAapSession -> {
-                    log(tag) { "A device is connected, aborting any timeout." }
-                }
-
-                else -> {
-                    log(tag) { "No known Pods are connected, stopping service soon." }
-                    delay(timeoutMillis)
-
-                    if (startSignal.value != armedSignal) {
-                        log(tag) { "A start request arrived during the timeout, staying alive." }
-                        return@flow
-                    }
-                    log(tag) { "Stopping service now, still no Pods connected." }
-
-                    onTeardown()
-                }
-            }
+): Flow<Unit> = modeStates.flatMapLatest { state ->
+    if (!BackgroundWorkPolicy.canMonitorInBackground(
+            isBluetoothEnabled = state.isBluetoothEnabled,
+            hasConnectedPods = state.connectedAddresses.isNotEmpty(),
+        )
+    ) {
+        flow<Unit> { onTeardown() }
+    } else {
+        when (state.mode) {
+            MonitorMode.MANUAL -> flow<Unit> { onTeardown() }
+            MonitorMode.ALWAYS,
+            MonitorMode.AUTOMATIC -> emptyFlow()
         }
     }
 }
@@ -594,12 +535,14 @@ internal fun buildMonitorModeState(
     profiles: List<DeviceProfile>,
     devices: Collection<BluetoothDevice2>,
     aapStates: Map<BluetoothAddress, AapPodState>,
+    isBluetoothEnabled: Boolean = true,
 ): MonitorModeState = MonitorModeState(
     mode = mode,
     hasProfiles = profiles.isNotEmpty(),
     knownAddresses = profiles.mapNotNull { it.address }.toSet(),
     connectedAddresses = devices.map { it.address }.toSet(),
     hasAapSession = aapStates.isNotEmpty(),
+    isBluetoothEnabled = isBluetoothEnabled,
 )
 
 internal data class NotificationInput(

@@ -3,9 +3,7 @@ package eu.darken.capod.common.datastore
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
@@ -26,7 +24,6 @@ inline fun <reified T> serializationReader(
             try {
                 json.decodeFromString(serializer, raw)
             } catch (e: Exception) {
-                log(TAG, WARN) { "Failed to decode, fallback to default: ${e.message}" }
                 defaultValue
             }
         } else {
@@ -71,7 +68,6 @@ fun <T> DataStore<Preferences>.createValue(
             try {
                 json.decodeFromString(serializer, raw)
             } catch (e: Exception) {
-                log(TAG, WARN) { "Failed to decode, fallback to default: ${e.message}" }
                 defaultValue
             }
         } else {

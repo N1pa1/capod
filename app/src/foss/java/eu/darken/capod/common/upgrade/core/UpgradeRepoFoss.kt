@@ -2,10 +2,7 @@ package eu.darken.capod.common.upgrade.core
 
 import eu.darken.capod.common.WebpageTool
 import eu.darken.capod.common.coroutine.AppScope
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.common.upgrade.UpgradeRepo
 import kotlinx.coroutines.CancellationException
@@ -71,7 +68,6 @@ class UpgradeRepoFoss @Inject constructor(
                     // because billing re-settles in-place — the FOSS read is a local one-shot, and
                     // refresh-driven resubscription IS the retry.
                     if (e is CancellationException) throw e
-                    log(TAG, WARN) { "upgradeInfo read failed: ${e.asLog()}" }
                     emit((lastKnownInfo ?: Info()).copy(error = e))
                 }
         }
@@ -81,7 +77,6 @@ class UpgradeRepoFoss @Inject constructor(
     // Synchronous so the caller learns whether the page actually opened: the FOSS unlock heuristic
     // only arms on a successful launch, and a fire-and-forget coroutine can't report that back.
     fun openGithubSponsorsPage(): Boolean {
-        log(TAG) { "openGithubSponsorsPage()" }
         return webpageTool.open(upgradeSite)
     }
 
@@ -104,7 +99,6 @@ class UpgradeRepoFoss @Inject constructor(
      * @return true if a new record was created, false if an existing record was kept.
      */
     internal suspend fun persistUpgrade(): Boolean {
-        log(TAG) { "persistUpgrade()" }
         val updated = fossCache.upgrade.update { existing ->
             existing ?: FossUpgrade(
                 upgradedAt = Instant.now(),
@@ -117,15 +111,11 @@ class UpgradeRepoFoss @Inject constructor(
         return if (updated.old == null) {
             true
         } else {
-            log(TAG, WARN) {
-                "persistUpgrade(): Record already exists (upgradedAt=${updated.old.upgradedAt}), keeping it"
-            }
             false
         }
     }
 
     override suspend fun refresh() {
-        log(TAG) { "refresh()" }
         refreshTrigger.value = UUID.randomUUID()
     }
 

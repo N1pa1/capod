@@ -20,7 +20,6 @@ internal data class OutboundDecision(
     val runtimeState: OutboundRuntimeState,
     val commandsToSend: List<AapCommand> = emptyList(),
     val timerActions: List<EngineTimerAction> = emptyList(),
-    val logs: List<String> = emptyList(),
     val rejectedCommand: AapCommand? = null,
 )
 
@@ -67,7 +66,6 @@ internal class AapOutboundController(
                         if (command is AapCommand.SetAncMode) command.mode else result.snapshot.pendingAncMode,
                     ),
                     runtimeState = runtimeState.copy(pendingCommands = result.pendingCommands),
-                    logs = listOf("No pod in ear, queuing: ${command::class.simpleName}"),
                 )
             }
         }
@@ -129,7 +127,6 @@ internal class AapOutboundController(
             } else {
                 emptyList()
             },
-            logs = listOf("Pod in ear, flushing ${result.commands.size} queued commands"),
         )
     }
 
@@ -186,7 +183,6 @@ internal class AapOutboundController(
             return OutboundDecision(
                 podState = clearPendingForCommand(podState, verification.command),
                 runtimeState = runtimeState.copy(verification = null),
-                logs = listOf("Verification aborted for ${verification.command::class.simpleName}: no pod in ear"),
             )
         }
 
@@ -196,14 +192,12 @@ internal class AapOutboundController(
                 runtimeState = runtimeState.copy(verification = verification.copy(attempt = 1)),
                 commandsToSend = listOf(verification.command),
                 timerActions = listOf(EngineTimerAction.Start(EngineTimerKey.Verification, VERIFICATION_TIMEOUT_MS)),
-                logs = listOf("Divergence detected for ${verification.command::class.simpleName}, re-sending"),
             )
         }
 
         return OutboundDecision(
             podState = clearPendingForCommand(podState, verification.command),
             runtimeState = runtimeState.copy(verification = null),
-            logs = listOf("Rejected after retry: ${verification.command::class.simpleName}"),
             rejectedCommand = verification.command,
         )
     }

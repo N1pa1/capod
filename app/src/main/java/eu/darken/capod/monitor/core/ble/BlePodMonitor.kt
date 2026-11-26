@@ -1,6 +1,7 @@
 package eu.darken.capod.monitor.core.ble
 
 import android.bluetooth.le.ScanFilter
+import eu.darken.capod.common.AppForegroundState
 import eu.darken.capod.common.TimeSource
 import eu.darken.capod.common.bluetooth.BleScanResult
 import eu.darken.capod.common.bluetooth.BleScanner
@@ -9,14 +10,12 @@ import eu.darken.capod.common.bluetooth.ScanFilterPolicy
 import eu.darken.capod.common.bluetooth.ScannerMode
 import eu.darken.capod.common.bluetooth.onlyNewAndUnique
 import eu.darken.capod.common.coroutine.AppScope
-import eu.darken.capod.common.debug.logging.Logging
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.replayingShare
 import eu.darken.capod.common.flow.throttleLatest
 import eu.darken.capod.main.core.GeneralSettings
 import eu.darken.capod.main.core.PermissionTool
+import eu.darken.capod.monitor.core.BackgroundWorkPolicy
 import eu.darken.capod.pods.core.apple.ble.BlePodSnapshot
 import eu.darken.capod.pods.core.apple.ble.PodFactory
 import eu.darken.capod.pods.core.apple.ble.devices.DualApplePods
@@ -27,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
@@ -53,6 +53,7 @@ class BlePodMonitor @Inject constructor(
     private val timeSource: TimeSource,
     private val generalSettings: GeneralSettings,
     bluetoothManager: BluetoothManager2,
+    appForegroundState: AppForegroundState,
     private val permissionTool: PermissionTool,
     private val profilesRepo: DeviceProfilesRepo,
 ) {
@@ -67,7 +68,6 @@ class BlePodMonitor @Inject constructor(
      * otherwise hand back a stale snapshot whose timestamp predates the fresh scan.
      */
     suspend fun clearDeviceCache() = cacheLock.withLock {
-        log(TAG) { "clearDeviceCache()" }
         deviceCache.clear()
     }
 
@@ -92,7 +92,6 @@ class BlePodMonitor @Inject constructor(
     private val compatOverride = MutableStateFlow<CompatOverride?>(null)
 
     fun setCompatOverride(override: CompatOverride?) {
-        log(TAG) { "setCompatOverride($override)" }
         compatOverride.value = override
     }
 
@@ -118,14 +117,19 @@ class BlePodMonitor @Inject constructor(
 
     val devices: Flow<List<BlePodSnapshot>> = combine(
         permissionTool.missingScanPermissions,
-        bluetoothManager.isBluetoothEnabled
-    ) { missingScanPermissions, isBluetoothEnabled ->
-        log(TAG) { "devices: missingScanPermissions=$missingScanPermissions, isBluetoothEnabled=$isBluetoothEnabled" }
-        missingScanPermissions.isEmpty() && isBluetoothEnabled
+        bluetoothManager.isBluetoothEnabled,
+        appForegroundState.isForeground,
+        bluetoothManager.connectedDevices,
+    ) { missingScanPermissions, isBluetoothEnabled, isAppInForeground, connectedDevices ->
+        missingScanPermissions.isEmpty() && BackgroundWorkPolicy.canScanForPods(
+            isBluetoothEnabled = isBluetoothEnabled,
+            isAppInForeground = isAppInForeground,
+            hasConnectedPods = connectedDevices.isNotEmpty(),
+        )
     }
+        .distinctUntilChanged()
         .flatMapLatest { isReady ->
             if (!isReady) {
-                log(TAG, Logging.Priority.WARN) { "Bluetooth is not ready" }
                 flowOf(null)
             } else {
                 val staleEvictionTicker: Flow<Collection<BleScanResult>> = flow {
@@ -139,20 +143,13 @@ class BlePodMonitor @Inject constructor(
         }
         .map { results -> results?.mapNotNull { podFactory.createPod(it) } }
         .map { processWithCache(it).values }
-        .flatMapLatest { devices ->
-            flowOf(sortPodsToInterest(devices))
-        }
+        .map { devices -> sortPodsToInterest(devices) }
         .retryWhen { cause, attempt ->
             if (cause is SecurityException) {
-                log(
-                    TAG,
-                    Logging.Priority.WARN
-                ) { "PodMonitor failed due to missing permission, rechecking and retrying: ${cause.asLog()}" }
                 permissionTool.recheck()
                 delay(3000)
                 true
             } else {
-                log(TAG, Logging.Priority.WARN) { "PodMonitor failed (attempt=$attempt), will retry: ${cause.asLog()}" }
                 delay(3000)
                 true
             }
@@ -205,7 +202,6 @@ class BlePodMonitor @Inject constructor(
         .flatMapLatest { options ->
             val filters = when {
                 options.showUnfiltered -> {
-                    log(TAG, Logging.Priority.WARN) { "Using unfiltered scan mode" }
                     setOf(ScanFilter.Builder().build())
                 }
 
@@ -228,9 +224,6 @@ class BlePodMonitor @Inject constructor(
                 )
             }.catch { cause ->
                 if (cause is SecurityException) {
-                    log(TAG, Logging.Priority.WARN) {
-                        "BLE scanner failed due to missing permission, rechecking permissions: ${cause.asLog()}"
-                    }
                     permissionTool.recheck()
                     emit(emptyList())
                 } else {
@@ -244,7 +237,6 @@ class BlePodMonitor @Inject constructor(
         newPods: List<PodFactory.Result>?
     ): Map<BlePodSnapshot.Id, BlePodSnapshot> = cacheLock.withLock {
         if (newPods == null) {
-            log(TAG) { "Null result, Bluetooth is disabled." }
             deviceCache.clear()
             return emptyMap()
         }
@@ -252,7 +244,6 @@ class BlePodMonitor @Inject constructor(
         val now = timeSource.now()
         deviceCache.toList().forEach { (key, value) ->
             if (Duration.between(value.seenLastAt, now) > STALE_DEVICE_TIMEOUT) {
-                log(TAG, Logging.Priority.VERBOSE) { "Removing stale device from cache: $value" }
                 deviceCache.remove(key)
             }
         }
@@ -265,9 +256,6 @@ class BlePodMonitor @Inject constructor(
             pods.values
                 .filter { it.identifier != newPod.identifier && it.address == newPod.address }
                 .forEach { reassigned ->
-                    log(TAG, Logging.Priority.VERBOSE) {
-                        "Removing device whose address moved to ${newPod.identifier}: $reassigned"
-                    }
                     deviceCache.remove(reassigned.identifier)
                     pods.remove(reassigned.identifier)
                 }

@@ -14,7 +14,6 @@ import eu.darken.capod.common.upgrade.core.billing.PendingPurchaseBillingExcepti
 import eu.darken.capod.common.upgrade.core.billing.PurchasedSku
 import eu.darken.capod.common.upgrade.core.billing.UserCanceledBillingException
 import eu.darken.capod.common.upgrade.core.billing.work.PurchaseAckScheduler
-import eu.darken.capod.main.core.CurriculumVitae
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -55,7 +54,6 @@ class UpgradeRepoGplayTest : BaseTest() {
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val billingManager = mockk<BillingManager>()
     private val billingCache = mockk<BillingCache>()
-    private val curriculumVitae = mockk<CurriculumVitae>(relaxed = true)
     private val ackScheduler = mockk<PurchaseAckScheduler>(relaxed = true)
     private lateinit var lastProAtMock: DataStoreValue<Long>
     private lateinit var lastProSkuMock: DataStoreValue<String>
@@ -104,7 +102,7 @@ class UpgradeRepoGplayTest : BaseTest() {
         }
         every { billingCache.proUnconfirmedSince } returns proUnconfirmedMock
         coJustRun { billingCache.stampLastProState(any(), any()) }
-        return UpgradeRepoGplay(scope, billingManager, billingCache, curriculumVitae, ackScheduler)
+        return UpgradeRepoGplay(scope, billingManager, billingCache, ackScheduler)
     }
 
     private fun result(code: Int): BillingResult = BillingResult.newBuilder().setResponseCode(code).build()
@@ -964,48 +962,6 @@ class UpgradeRepoGplayTest : BaseTest() {
         UpgradeRepoGplay.retryDelayMs(100) shouldBe 300_000L
         UpgradeRepoGplay.retryDelayMs(Long.MAX_VALUE) shouldBe 300_000L
     }
-
-    // region pro state tracking
-
-    @Test fun `fresh data with a known purchase records PURCHASED`() = runTest2 {
-        repo(
-            lastProAt = 0L,
-            freshBillingData = BillingManager.FreshData(BillingData(setOf(proPurchase())), isFullSnapshot = false),
-        )
-
-        coVerify(exactly = 1) { curriculumVitae.updateProState(CurriculumVitae.ProState.PURCHASED) }
-    }
-
-    @Test fun `an empty full snapshot within grace records GRACE`() = runTest2 {
-        repo(
-            lastProAt = System.currentTimeMillis() - 1_000,
-            freshBillingData = BillingManager.FreshData(BillingData(emptySet()), isFullSnapshot = true),
-        )
-
-        coVerify(exactly = 1) { curriculumVitae.updateProState(CurriculumVitae.ProState.GRACE) }
-    }
-
-    @Test fun `an empty full snapshot outside grace records FREE`() = runTest2 {
-        repo(
-            lastProAt = 0L,
-            freshBillingData = BillingManager.FreshData(BillingData(emptySet()), isFullSnapshot = true),
-        )
-
-        coVerify(exactly = 1) { curriculumVitae.updateProState(CurriculumVitae.ProState.FREE) }
-    }
-
-    @Test fun `an empty partial snapshot records nothing`() = runTest2 {
-        // A partial refresh proves ownership of what it contains, never absence: without a known
-        // upgrade it can't distinguish GRACE from FREE and must not fake a downward transition.
-        repo(
-            lastProAt = 0L,
-            freshBillingData = BillingManager.FreshData(BillingData(emptySet()), isFullSnapshot = false),
-        )
-
-        coVerify(exactly = 0) { curriculumVitae.updateProState(any()) }
-    }
-
-    // endregion
 
     @Test fun `auto restore busy state rises and falls around the recovery`() = runTest2 {
         coEvery { billingManager.startIapFlow(any(), any(), null) } throws

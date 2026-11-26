@@ -1,9 +1,6 @@
 package eu.darken.capod.common.upgrade
 
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -61,7 +58,6 @@ suspend fun UpgradeRepo.isProSettled(timeout: Duration = 5.seconds): Boolean = t
     // A cancelled caller must not continue down the Pro path via the fail-open below.
     throw e
 } catch (e: Exception) {
-    log(TAG, WARN) { "isProSettled() failed, failing open (allowing): ${e.asLog()}" }
     true
 }
 
@@ -92,6 +88,5 @@ suspend fun UpgradeRepo.isProForUi(timeout: Duration = 3.seconds): Boolean = try
     // A cancelled caller must not continue down the Pro path via the fail-open below.
     throw e
 } catch (e: Exception) {
-    log(TAG, WARN) { "isProForUi() failed, failing open (allowing): ${e.asLog()}" }
     true
 }

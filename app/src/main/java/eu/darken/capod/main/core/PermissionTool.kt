@@ -2,8 +2,7 @@ package eu.darken.capod.main.core
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.permissions.Permission
 import eu.darken.capod.common.permissions.isRequired
 import eu.darken.capod.monitor.core.MonitorModeResolver
@@ -31,7 +30,6 @@ class PermissionTool @Inject constructor(
     private val permissionCheckTrigger = MutableStateFlow(UUID.randomUUID())
 
     fun recheck() {
-        log(TAG) { "recheck()" }
         permissionCheckTrigger.value = UUID.randomUUID()
     }
 
@@ -51,7 +49,6 @@ class PermissionTool @Inject constructor(
     }
         .distinctUntilChanged()
         .onEach { missing ->
-            if (missing.isNotEmpty()) log(TAG) { "Missing permissions: $missing" }
         }
 
     val missingScanPermissions: Flow<Set<Permission>> = missingPermissions

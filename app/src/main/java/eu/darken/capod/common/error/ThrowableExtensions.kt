@@ -1,7 +1,5 @@
 package eu.darken.capod.common.error
 
-import java.io.PrintWriter
-import java.io.StringWriter
 import java.lang.reflect.InvocationTargetException
 import kotlin.reflect.KClass
 
@@ -28,14 +26,6 @@ fun Throwable.getRootCause(): Throwable {
 fun Throwable.hasCause(exceptionClazz: KClass<out Throwable>): Boolean {
     if (exceptionClazz.isInstance(this)) return true
     return exceptionClazz.isInstance(this.getRootCause())
-}
-
-fun Throwable.getStackTraceString(): String {
-    val sw = StringWriter(256)
-    val pw = PrintWriter(sw, false)
-    printStackTrace(pw)
-    pw.flush()
-    return sw.toString()
 }
 
 fun Throwable.tryUnwrap(kClass: KClass<RuntimeException> = RuntimeException::class): Throwable =

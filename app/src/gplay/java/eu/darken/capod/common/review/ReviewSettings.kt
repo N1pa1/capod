@@ -6,7 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.darken.capod.common.datastore.createValue
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.serialization.InstantEpochMillisSerializer
 import eu.darken.capod.common.serialization.SerializationCapod
 import kotlinx.serialization.builtins.nullable

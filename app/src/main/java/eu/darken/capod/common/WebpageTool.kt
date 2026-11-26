@@ -5,11 +5,8 @@ import android.content.Intent
 import androidx.core.net.toUri
 import dagger.Reusable
 import dagger.hilt.android.qualifiers.ApplicationContext
-import eu.darken.capod.common.debug.logging.Logging.Priority.ERROR
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
 import javax.inject.Inject
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 
 @Reusable
 class WebpageTool @Inject constructor(
@@ -26,7 +23,6 @@ class WebpageTool @Inject constructor(
             context.startActivity(intent)
             true
         } catch (e: Exception) {
-            log(TAG, ERROR) { "Failed to launch: ${e.asLog()}" }
             false
         }
     }

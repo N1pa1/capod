@@ -4,13 +4,7 @@ import android.app.Activity
 import com.android.billingclient.api.BillingClient.BillingResponseCode
 import eu.darken.capod.common.coroutine.AppScope
 import eu.darken.capod.common.datastore.value
-import eu.darken.capod.common.debug.logging.Logging.Priority.ERROR
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.common.upgrade.UpgradeRepo
 import eu.darken.capod.common.upgrade.core.billing.BillingData
@@ -47,7 +41,6 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import eu.darken.capod.main.core.CurriculumVitae
 import java.time.Duration
 import java.time.Instant
 import javax.inject.Inject
@@ -58,7 +51,6 @@ class UpgradeRepoGplay @Inject constructor(
     @AppScope private val scope: CoroutineScope,
     private val billingManager: BillingManager,
     private val billingCache: BillingCache,
-    private val curriculumVitae: CurriculumVitae,
     private val ackScheduler: PurchaseAckScheduler,
 ) : UpgradeRepo {
 
@@ -105,12 +97,10 @@ class UpgradeRepoGplay @Inject constructor(
             .onEach { fresh ->
                 try {
                     recordProState(fresh)
-                    trackProState(fresh)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     // A failed DataStore write must not kill this process-lifetime collector.
-                    log(TAG, WARN) { "Failed to record pro state: ${e.asLog()}" }
                 }
             }
             .setupCommonEventHandlers(TAG) { "proStateRecorder" }
@@ -122,7 +112,6 @@ class UpgradeRepoGplay @Inject constructor(
         billingManager.purchaseFailures
             .filter { it.responseCode == BillingResponseCode.ITEM_ALREADY_OWNED }
             .onEach {
-                log(TAG, INFO) { "Async already-owned event -> restoring purchase" }
                 autoRestore()
             }
             .setupCommonEventHandlers(TAG) { "asyncAlreadyOwned" }
@@ -172,7 +161,6 @@ class UpgradeRepoGplay @Inject constructor(
             // them internally) — what CAN fail here are the LOCAL DataStore reads in the Pro
             // mapping, plausible exactly when storage is full. Keep the flow alive and keep a
             // recently-Pro user in their grace window.
-            log(TAG, WARN) { "upgradeInfo mapping failed (attempt=$attempt): ${error.asLog()}" }
             // Fallbacks are settled: a local storage failure is a definitive best-knowledge
             // outcome — gates must resolve now, not stall out a 30s+ retry backoff.
             val fallback = try {
@@ -212,7 +200,6 @@ class UpgradeRepoGplay @Inject constructor(
         .map { it > 0 }
         .catch { e ->
             if (e is CancellationException) throw e
-            log(TAG, WARN) { "wasEverPro read failed: ${e.asLog()}" }
             emit(false)
         }
         .distinctUntilChanged()
@@ -224,7 +211,6 @@ class UpgradeRepoGplay @Inject constructor(
         // Same fail-soft reasoning as wasEverPro — 0 reads as "no episode", i.e. the quiet grace stage.
         .catch { e ->
             if (e is CancellationException) throw e
-            log(TAG, WARN) { "proUnconfirmedSince read failed: ${e.asLog()}" }
             emit(0L)
         }
         .distinctUntilChanged()
@@ -248,13 +234,11 @@ class UpgradeRepoGplay @Inject constructor(
         offer: Sku.Subscription.Offer?,
         onError: (Throwable) -> Unit,
     ) {
-        log(TAG) { "launchBillingFlow($activity,$sku)" }
         // Silent coalesce, no error event: a second tap (or a second ViewModel instance after a
         // rotation) must not open a competing Play sheet. Cleared in the finally below, so the next
         // deliberate tap works. The already-owned recovery inside only restores, it never re-enters
         // this function.
         if (!launchBusySku.compareAndSet(null, sku)) {
-            log(TAG, WARN) { "Billing launch already in flight, ignoring" }
             return
         }
         try {
@@ -267,7 +251,6 @@ class UpgradeRepoGplay @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log(TAG, WARN) { "Failed to arm ack safety net for launch: ${e.asLog()}" }
             }
 
             // Bounded, like every other Play path (refresh, restore, SKU query, ack). useConnection
@@ -289,12 +272,11 @@ class UpgradeRepoGplay @Inject constructor(
             throw e
         } catch (e: Exception) {
             when {
-                e is UserCanceledBillingException -> log(TAG) { "User canceled billing flow" }
+                e is UserCanceledBillingException -> Unit
 
                 e is ItemAlreadyOwnedBillingException -> {
                     // Stale local state: Play says they already own it, so tapping "buy" really
                     // means "unlock what I own" — restore instead of showing an error.
-                    log(TAG, INFO) { "Launch says already owned -> restoring purchase" }
                     val restored = autoRestore()
                     // Reconciled only if the restore actually returned the SKU Play claims is
                     // owned — a grace-only isPro doesn't count, the entitlement is still missing.
@@ -304,7 +286,6 @@ class UpgradeRepoGplay @Inject constructor(
                             // processing. "Already owned" is technically what Play said, but the
                             // dialog's restore tips are the wrong advice: nothing to restore, and
                             // the entitlement lands by itself once the payment clears.
-                            log(TAG, INFO) { "Already-owned recovery found a pending payment" }
                             onError(PendingPurchaseBillingException(e))
                         } else {
                             // Couldn't reconcile the entitlement (account mismatch, Play quirk) —
@@ -315,7 +296,6 @@ class UpgradeRepoGplay @Inject constructor(
                 }
 
                 else -> {
-                    log(TAG) { "startIapFlow failed:${e.asLog()}" }
                     onError(e)
                 }
             }
@@ -341,7 +321,6 @@ class UpgradeRepoGplay @Inject constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    log(TAG, WARN) { "Already-owned restore failed: ${e.asLog()}" }
                     null
                 } finally {
                     autoRestoreState.value = false
@@ -360,12 +339,10 @@ class UpgradeRepoGplay @Inject constructor(
     // renewing subscription (double billing) and a payment Play is still processing (Play rejects
     // the re-purchase).
     suspend fun verifyPurchaseStateNow(): Info {
-        log(TAG) { "verifyPurchaseStateNow()" }
         return Info(billingData = billingManager.refreshStrict(), isSettled = true)
     }
 
     override suspend fun refresh() {
-        log(TAG) { "refresh()" }
         try {
             // Bounded: with unbounded connection retry, an unavailable Play would otherwise keep
             // background callers (MainViewModel, isProSettled gates) suspended indefinitely.
@@ -380,7 +357,6 @@ class UpgradeRepoGplay @Inject constructor(
         } catch (e: Exception) {
             // Background refresh: keep the old swallow-and-log behaviour so callers like MainViewModel
             // aren't affected. The explicit restore path uses restorePurchaseNow(), which surfaces errors.
-            log(TAG, ERROR) { "Background refresh failed: ${e.asLog()}" }
             // A fresh attempt that FAILED also can't confirm Pro — without this, a sustained Play
             // outage (queries erroring, never empty-succeeding) would never start the episode clock.
             recordProUnconfirmed()
@@ -393,7 +369,6 @@ class UpgradeRepoGplay @Inject constructor(
     suspend fun restorePurchaseNow(): RestoreOutcome {
         // INFO: pairs with the refreshPurchases() outcome line so a support log shows which Play
         // round-trip belongs to an explicit restore tap.
-        log(TAG, INFO) { "restorePurchaseNow()" }
         return try {
             // A restore result IS a real Play round-trip outcome -> settled.
             RestoreOutcome.Checked(billingManager.refresh().toUpgradeInfo(settled = true))
@@ -405,7 +380,6 @@ class UpgradeRepoGplay @Inject constructor(
             // the proper "Play unavailable" message instead of a generic restore failure.
             val lastProStateAt = billingCache.lastProStateAt.value()
             if ((System.currentTimeMillis() - lastProStateAt) < graceWindowMs()) {
-                log(TAG, VERBOSE) { "restore hit a Play error but we were Pro recently -> grace" }
                 recordProUnconfirmed()
                 // Grace keeps Pro, but the lookup itself never landed. Reported as Inconclusive so
                 // the UI can't claim a completed check: an owner in grace is exactly who must not
@@ -434,25 +408,6 @@ class UpgradeRepoGplay @Inject constructor(
         data class Inconclusive(override val info: Info, val cause: Throwable) : RestoreOutcome
     }
 
-    // Reports the Pro-state transition history to CurriculumVitae (grace engaged, Pro lost) —
-    // lifetime counters that end up in every debug log recording. Fed from FRESH data only:
-    // upgradeInfo's null-seeded replay would fake a PURCHASED->GRACE->PURCHASED round trip on
-    // every app launch. A partial snapshot without a known upgrade proves nothing about absence,
-    // so it records nothing — grace engagements during a TOTAL Play outage are only counted once
-    // Play answers again (accepted trade-off: no false positives).
-    private suspend fun trackProState(fresh: BillingManager.FreshData) {
-        val info = Info(billingData = fresh.data)
-        val state = when {
-            info.upgrades.isNotEmpty() -> CurriculumVitae.ProState.PURCHASED
-            !fresh.isFullSnapshot -> return
-            (System.currentTimeMillis() - billingCache.lastProStateAt.value()) < graceWindowMs() ->
-                CurriculumVitae.ProState.GRACE
-
-            else -> CurriculumVitae.ProState.FREE
-        }
-        curriculumVitae.updateProState(state)
-    }
-
     // Persists "we saw a known Pro purchase" for the grace machinery, or feeds the unconfirmed-
     // episode clock when fresh data can't confirm Pro. Only ever fed by the freshBillingData
     // collector — fresh Play round-trips, never replayed flow data, so a refunded purchase can't
@@ -479,7 +434,6 @@ class UpgradeRepoGplay @Inject constructor(
         } else {
             sku.id
         }
-        log(TAG, VERBOSE) { "Fresh Pro state confirmed by $sku, stamping $effectiveSkuId" }
         // Stamp with the confirmation's OWN commit time, not processing-now: the same value gates
         // which unconfirmed episode this closes (BillingCache only clears an episode that began at or
         // before it) and lets a later connection failure be correctly ordered against this success.
@@ -516,7 +470,6 @@ class UpgradeRepoGplay @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            log(TAG, WARN) { "Failed to record unconfirmed pro state: ${e.asLog()}" }
         }
     }
 
@@ -536,10 +489,8 @@ class UpgradeRepoGplay @Inject constructor(
 
         val now = System.currentTimeMillis()
         val lastProStateAt = billingCache.lastProStateAt.value()
-        log(TAG) { "toUpgradeInfo(): now=$now, lastProStateAt=$lastProStateAt, data=$this" }
         return when {
             (now - lastProStateAt) < graceWindowMs() -> {
-                log(TAG, VERBOSE) { "We are not pro, but were recently, did GPlay try annoy us again?" }
                 // billingData is carried through, not dropped: this branch is only reached when the
                 // mapped upgrades are empty, so entitlement stays empty either way — but a pending
                 // payment must stay visible, and a grace user waiting on one is exactly who needs
@@ -557,7 +508,6 @@ class UpgradeRepoGplay @Inject constructor(
         val lastSku = billingCache.lastProStateSku.value()
         val type = OurSku.PRO_SKUS.singleOrNull { it.id == lastSku }?.type
         val window = if (type == Sku.Type.IAP) GRACE_PERIOD_IAP_MS else GRACE_PERIOD_MS
-        log(TAG) { "graceWindowMs(): lastSku=$lastSku, type=$type -> ${window}ms" }
         return window
     }
 
@@ -567,7 +517,7 @@ class UpgradeRepoGplay @Inject constructor(
         override val error: Throwable? = null,
         // Default false is the fail-safe direction: a forgotten stamp shows up as "never
         // settles" (loud), never as a settled pre-reconciliation flash. Mapping-only
-        // constructions (trackProState, recordProState) never read this.
+        // constructions used by recordProState never read this.
         override val isSettled: Boolean = false,
     ) : UpgradeRepo.Info {
 
@@ -578,10 +528,8 @@ class UpgradeRepoGplay @Inject constructor(
                 purchase.products.mapNotNull { productId ->
                     val sku = OurSku.PRO_SKUS.singleOrNull { it.id == productId }
                     if (sku == null) {
-                        log(TAG, ERROR) { "Unknown product: $productId (${purchase.redacted()})" }
                         return@mapNotNull null
                     } else {
-                        log(TAG) { "Mapped $productId to $sku (${purchase.redacted()})" }
                     }
                     PurchasedSku(sku, purchase)
                 }
@@ -597,7 +545,6 @@ class UpgradeRepoGplay @Inject constructor(
                 purchase.products.mapNotNull { productId ->
                     val sku = OurSku.PRO_SKUS.singleOrNull { it.id == productId }
                     if (sku == null) {
-                        log(TAG, WARN) { "Unknown pending product: $productId (${purchase.redacted()})" }
                         return@mapNotNull null
                     }
                     sku

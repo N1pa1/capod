@@ -9,9 +9,7 @@ import androidx.work.WorkManager
 import androidx.work.await
 import androidx.work.workDataOf
 import eu.darken.capod.common.BuildConfigWrap
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.upgrade.core.billing.BillingManager
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
@@ -68,7 +66,6 @@ class PurchaseAckScheduler @Inject constructor(
     ) {
         if (expiresAt <= System.currentTimeMillis()) {
             // Play has already voided (or is about to void) such a purchase; a sweep can't help.
-            log(TAG, WARN) { "arm($policy): deadline $expiresAt already passed, not scheduling" }
             return
         }
         val request = OneTimeWorkRequestBuilder<PurchaseAckWorker>().apply {
@@ -93,7 +90,6 @@ class PurchaseAckScheduler @Inject constructor(
         val operation = workManager.get().enqueueUniqueWork(name, policy, request)
         withTimeoutOrNull(ENQUEUE_TIMEOUT_MS) { operation.await() }
             ?: throw IllegalStateException("WorkManager enqueue did not settle within ${ENQUEUE_TIMEOUT_MS}ms")
-        log(TAG) { "arm($policy): safety net armed, expiresAt=$expiresAt" }
     }
 
     companion object {

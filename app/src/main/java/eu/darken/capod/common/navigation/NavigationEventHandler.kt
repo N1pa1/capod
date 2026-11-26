@@ -4,8 +4,7 @@ import android.app.Activity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 
 @Composable
 fun NavigationEventHandler(vararg sources: NavigationEventSource) {
@@ -26,7 +25,6 @@ fun NavigationEventHandler(vararg sources: NavigationEventSource) {
 
                     NavEvent.Up -> navController.up()
                     NavEvent.Finish -> {
-                        log(TAG) { "Finish event received, closing activity" }
                         activity?.finish()
                     }
                 }

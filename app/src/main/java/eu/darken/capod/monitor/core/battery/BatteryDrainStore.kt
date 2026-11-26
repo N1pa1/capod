@@ -4,10 +4,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.darken.capod.common.coroutine.AppScope
 import eu.darken.capod.common.coroutine.DispatcherProvider
-import eu.darken.capod.common.debug.logging.Logging
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.serialization.SerializationCapod
 import eu.darken.capod.profiles.core.ProfileId
 import kotlinx.coroutines.CoroutineScope
@@ -60,11 +57,9 @@ class BatteryDrainStore @Inject constructor(
                     try {
                         loaded[profileId] = json.decodeFromString<DrainProfile>(file.readText())
                     } catch (e: Exception) {
-                        log(TAG, Logging.Priority.ERROR) { "Failed to load ${file.name}: ${e.asLog()}, deleting" }
                         file.delete()
                     }
                 }
-            log(TAG, Logging.Priority.VERBOSE) { "loadAll(): loaded ${loaded.size} entries" }
             _profiles.value = loaded
         }
     }
@@ -73,7 +68,6 @@ class BatteryDrainStore @Inject constructor(
 
     suspend fun save(id: ProfileId, profile: DrainProfile) = withContext(dispatcherProvider.IO) {
         lock.withLock {
-            log(TAG, Logging.Priority.VERBOSE) { "save(id=$id, rates=${profile.rates.keys})" }
             val file = id.toFile()
             val tmp = File(file.parentFile, "${file.name}.tmp")
             try {
@@ -85,7 +79,6 @@ class BatteryDrainStore @Inject constructor(
                 }
                 _profiles.value += (id to profile)
             } catch (e: Exception) {
-                log(TAG, Logging.Priority.ERROR) { "Failed to save $id: ${e.asLog()}" }
                 tmp.delete()
             }
         }
@@ -93,12 +86,10 @@ class BatteryDrainStore @Inject constructor(
 
     suspend fun delete(id: ProfileId) = withContext(dispatcherProvider.IO) {
         lock.withLock {
-            log(TAG, Logging.Priority.VERBOSE) { "delete(id=$id)" }
             val file = id.toFile()
             if (file.exists() && !file.delete()) {
                 // In-memory is cleared regardless; warn so a failed delete (which would resurrect the
                 // rate on the next loadAll()) is at least visible rather than silently undoing a reset.
-                log(TAG, Logging.Priority.ERROR) { "delete($id): failed to remove $file" }
             }
             _profiles.value -= id
         }
@@ -106,7 +97,6 @@ class BatteryDrainStore @Inject constructor(
 
     suspend fun deleteAll() = withContext(dispatcherProvider.IO) {
         lock.withLock {
-            log(TAG, Logging.Priority.VERBOSE) { "deleteAll()" }
             storeDir.listFiles()?.forEach { it.delete() }
             _profiles.value = emptyMap()
         }

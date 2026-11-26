@@ -9,9 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.serialization.SerializationCapod
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -49,21 +47,16 @@ class WidgetSettings @Inject constructor(
 
     private fun decodeWidgetConfig(caller: String, widgetId: Int, raw: String?): WidgetConfig {
         if (raw == null) {
-            log(TAG, VERBOSE) { "$caller(widgetId=$widgetId) = absent → default" }
             return WidgetConfig()
         }
         return try {
-            json.decodeFromString<WidgetConfig>(raw).also {
-                log(TAG, VERBOSE) { "$caller(widgetId=$widgetId) = $it" }
-            }
+            json.decodeFromString<WidgetConfig>(raw)
         } catch (e: SerializationException) {
-            log(TAG) { "$caller(widgetId=$widgetId): malformed JSON, returning default ($e)" }
             WidgetConfig()
         }
     }
 
     fun saveWidgetConfig(widgetId: Int, config: WidgetConfig) {
-        log(TAG, VERBOSE) { "saveWidgetConfig(widgetId=$widgetId, config=$config)" }
         val encoded = json.encodeToString(config)
         runBlocking {
             dataStore.edit { prefs ->
@@ -93,7 +86,6 @@ class WidgetSettings @Inject constructor(
                     profileId = legacyProfileId,
                     theme = legacyTheme ?: WidgetTheme(),
                 )
-                log(TAG) { "migrateLegacyConfigIfNeeded(widgetId=$widgetId): writing $migrated" }
                 prefs[configKey(widgetId)] = json.encodeToString(migrated)
                 prefs.remove(legacyProfileKey(widgetId))
             }
@@ -101,7 +93,6 @@ class WidgetSettings @Inject constructor(
     }
 
     fun removeWidget(widgetId: Int) {
-        log(TAG, VERBOSE) { "removeWidget(widgetId=$widgetId)" }
         runBlocking {
             dataStore.edit { prefs ->
                 prefs.remove(configKey(widgetId))

@@ -11,10 +11,7 @@ import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryProductDetailsResult
 import com.android.billingclient.api.QueryPurchasesParams
 import com.android.billingclient.api.UnfetchedProduct
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.common.upgrade.core.OurSku
 import eu.darken.capod.common.upgrade.core.billing.BillingManager.Companion.tryMapUserFriendly
@@ -164,10 +161,6 @@ class BillingConnection(
     // fresh purchase event.
     internal fun onPurchasesUpdated(result: BillingResult, purchases: Collection<Purchase>?) {
         if (result.isSuccess) {
-            log(TAG) {
-                "onPurchasesUpdated(code=${result.responseCode}, message=${result.debugMessage}, " +
-                    "purchases=${purchases?.redacted()})"
-            }
             // The reducer carries PENDING purchases too (the UI must be able to show a payment in
             // progress), but the fresh stream stays PURCHASED-only: it feeds the entitlement and
             // grace bookkeeping, which must never see a payment Play hasn't completed.
@@ -180,10 +173,6 @@ class BillingConnection(
                 }
             }
         } else {
-            log(TAG, WARN) {
-                "error: onPurchasesUpdated(code=${result.responseCode}, message=${result.debugMessage}, " +
-                    "purchases=${purchases?.redacted()})"
-            }
             failureChannel.trySend(result)
         }
     }
@@ -231,13 +220,11 @@ class BillingConnection(
     // found AND a query failed, so the caller can tell "not owned" apart from "couldn't verify".
     suspend fun refreshPurchases(): PurchaseRefresh = refreshMutex.withLock {
         coroutineScope {
-            log(TAG) { "refreshPurchases()" }
             val genAtQueryStart = state.value.eventGen
             val iapJob = async { queryRelevantProducts(BillingClient.ProductType.INAPP) }
             val subJob = async { queryRelevantProducts(BillingClient.ProductType.SUBS) }
             val iap = iapJob.await()
             val sub = subJob.await()
-            log(TAG) { "Refreshed IAPs=${iap.getOrNull()?.redacted()}, SUBs=${sub.getOrNull()?.redacted()}" }
 
             // Commit BEFORE the couldn't-verify error check: a successful per-type result is
             // authoritative even when its sibling failed — verified absence (e.g. a refunded IAP)
@@ -278,13 +265,6 @@ class BillingConnection(
             // would be the same false-certainty trap the copy elsewhere had to fix. Pending ids are
             // listed separately — "bought it, still not Pro" reports are exactly this state.
             // Product IDs only -- never the Purchase, which carries order and token data.
-            log(TAG, INFO) {
-                val returned = iap.getOrNull().orEmpty() + sub.getOrNull().orEmpty()
-                val confirmedIds = returned.filter { it.isPurchased }.flatMap { it.products }
-                val pendingIds = returned.filterNot { it.isPurchased }.flatMap { it.products }
-                "refreshPurchases(): confirmed=$confirmedIds, pending=$pendingIds, isComplete=$isComplete, " +
-                    "iapOk=${iap.isSuccess}, subOk=${sub.isSuccess}, merged=${committed.merged().size}"
-            }
 
             // Throws when nothing was found and a query failed, so the caller can tell "not
             // owned" apart from "couldn't verify".
@@ -331,13 +311,8 @@ class BillingConnection(
             }
         }
 
-        log(TAG) {
-            "queryPurchases($type): code=${billingResult.isSuccess}, message=${billingResult.debugMessage}, " +
-                "purchaseData=${purchaseData.redacted()}"
-        }
 
         if (!billingResult.isSuccess) {
-            log(TAG, WARN) { "queryPurchases() failed" }
             throw BillingClientException(billingResult)
         }
 
@@ -354,10 +329,6 @@ class BillingConnection(
                 if (continuation.isActive) continuation.resume(it) { _, _, _ -> }
             }
         }
-        log(TAG) {
-            "acknowledgePurchase(purchase=${purchase.redacted()}): code=${ackResult.responseCode}, " +
-                "message=${ackResult.debugMessage})"
-        }
 
         if (!ackResult.isSuccess) {
             throw BillingClientException(ackResult)
@@ -366,12 +337,10 @@ class BillingConnection(
     }
 
     suspend fun querySkus(vararg skus: Sku): Collection<SkuDetails> {
-        log(TAG) { "querySkus(skus=${skus.joinToString { it.print() }})..." }
         // Play answers per product, not per request entry: a duplicated request entry would make the
         // exactly-one-match rule below ambiguous for no reason.
         val requested = skus.distinctBy { it.id to it.type }
         if (requested.size != skus.size) {
-            log(TAG, WARN) { "querySkus(): deduped duplicate request entries: ${skus.joinToString { it.print() }}" }
         }
 
         val productList = requested.map { sku ->
@@ -397,13 +366,8 @@ class BillingConnection(
         val details = queryResult.productDetailsList.orEmpty()
         val unfetched = queryResult.unfetchedProductList.orEmpty()
 
-        log(TAG) {
-            "querySkus(skus=${skus.joinToString { it.print() }}): code=${result.responseCode}, " +
-                "debug=${result.debugMessage}, skuDetails=$details, unfetched=${unfetched.printed()}"
-        }
 
         if (!result.isSuccess) {
-            log(TAG, WARN) { "querySkus() failed: code=${result.responseCode}, message=${result.debugMessage}" }
             val firstSku = requested.firstOrNull()
             if (result.responseCode == BillingResponseCode.ITEM_UNAVAILABLE && firstSku != null) {
                 // Merchandising state (region, account eligibility, pulled product), not a defect:
@@ -414,7 +378,6 @@ class BillingConnection(
         }
 
         if (unfetched.isNotEmpty()) {
-            log(TAG, WARN) { "querySkus(): Play did not fetch ${unfetched.printed()}" }
         }
         // A malformed product ID is OUR configuration defect and stays on the reportable path. The
         // merchandising statuses (product pulled, no eligible offer) are normal Play conditions and
@@ -434,7 +397,7 @@ class BillingConnection(
         val requestedKeys = requested.map { it.id to it.playProductType }.toSet()
         returned.keys
             .filterNot { it in requestedKeys }
-            .forEach { (id, type) -> log(TAG, WARN) { "querySkus(): skipping unrequested product $id ($type)" } }
+            .forEach { (id, type) -> Unit }
 
         // Iterating the REQUEST (not the response) is what makes an omitted sku visible at all:
         // walking the returned groups only ever visits what Play chose to send.
@@ -444,9 +407,6 @@ class BillingConnection(
             // one Play meant, and guessing would sell the user a different product.
             val detail = matches.singleOrNull()
             if (detail == null) {
-                log(TAG, WARN) {
-                    "querySkus(): expected exactly 1 detail for ${sku.print()}, got ${matches.size} of $details"
-                }
                 throw OfferUnavailableBillingException(sku, null)
             }
             SkuDetails(sku, detail)
@@ -454,7 +414,6 @@ class BillingConnection(
     }
 
     suspend fun launchBillingFlow(activity: Activity, sku: Sku, targetOffer: Sku.Subscription.Offer?): BillingResult {
-        log(TAG) { "launchBillingFlow(activity=$activity, sku=$sku)" }
         if (sku.type == Sku.Type.SUBSCRIPTION) {
             requireNotNull(targetOffer) { "SUB skus require a target offer" }
         }
@@ -462,7 +421,6 @@ class BillingConnection(
         val skuDetails = querySkus(sku)
         val data = skuDetails.singleOrNull { it.sku == sku }
         if (data == null) {
-            log(TAG, WARN) { "launchBillingFlow(): no unique details for ${sku.print()} in $skuDetails" }
             throw OfferUnavailableBillingException(sku, targetOffer)
         }
 
@@ -477,12 +435,6 @@ class BillingConnection(
                         targetOffer.matches(it)
                     }
                     if (offer == null) {
-                        log(TAG, WARN) {
-                            val available = data.details.subscriptionOfferDetails
-                                ?.map { "${it.basePlanId}/${it.offerId}" }
-                            "launchBillingFlow(): offer ${targetOffer.basePlanId}/${targetOffer.offerId} " +
-                                "unavailable for ${sku.print()}, available=$available"
-                        }
                         throw OfferUnavailableBillingException(sku, targetOffer)
                     }
                     setOfferToken(offer.offerToken)
@@ -497,9 +449,6 @@ class BillingConnection(
         // Throw like the other client calls do, so callers can surface them instead of silence.
         val result = withContext(Dispatchers.Main) {
             client.launchBillingFlow(activity, params)
-        }
-        log(TAG) {
-            "launchBillingFlow(sku=$sku): code=${result.responseCode}, message=${result.debugMessage}"
         }
         if (!result.isSuccess) {
             // Same merchandising state as at query time, just reported by the launch instead: the

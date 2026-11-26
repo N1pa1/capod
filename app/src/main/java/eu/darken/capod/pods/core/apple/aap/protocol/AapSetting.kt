@@ -224,7 +224,7 @@ sealed class AapSetting {
 
     /**
      * Catch-all for setting IDs whose semantics are unconfirmed.
-     * Decoded to keep lastMessageAt fresh and log via the normal "Setting:" path.
+     * Decoded to keep lastMessageAt fresh.
      * Not exposed in UI. When a setting's purpose is confirmed, promote it to
      * its own named subclass.
      */

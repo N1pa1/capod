@@ -4,8 +4,6 @@ import eu.darken.capod.common.TimeSource
 import eu.darken.capod.common.bluetooth.BluetoothAddress
 import eu.darken.capod.common.bluetooth.BluetoothDevice2
 import eu.darken.capod.common.bluetooth.BluetoothManager2
-import eu.darken.capod.common.debug.Bugs
-import eu.darken.capod.common.debug.autoreport.AutomaticBugReporter
 import eu.darken.capod.monitor.core.aap.AapLifecycleManager
 import eu.darken.capod.monitor.core.ble.BlePodMonitor
 import eu.darken.capod.monitor.core.cache.CachedDeviceState
@@ -35,7 +33,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import testhelpers.BaseTest
 import testhelpers.TestTimeSource
@@ -589,11 +586,6 @@ class DeviceMonitorTest : BaseTest() {
         devices.size shouldBe 2
     }
 
-    @AfterEach
-    fun resetBugsReporter() {
-        Bugs.reporter = null
-    }
-
     /**
      * Regression: a NPE in the cache merge path used to throw out of `onEach { persistLiveDevices }`,
      * cancelling the upstream `combine` and freezing every downstream observer (overview, widgets,
@@ -603,11 +595,8 @@ class DeviceMonitorTest : BaseTest() {
      * locks in that the catch covers the actual NPE boundary, not just the cache I/O boundary.
      */
     @Test
-    fun `flow keeps emitting after persist failure and only reports the bug once per profile`() =
+    fun `flow keeps emitting after persist failure`() =
         runTest(testDispatcher) {
-            val reporter = mockk<AutomaticBugReporter>(relaxed = true)
-            Bugs.reporter = reporter
-
             val bleFlow = MutableStateFlow(listOf(mockThrowingDualBlePodWithProfile(testProfile)))
             val aapFlow = MutableStateFlow(emptyMap<BluetoothAddress, AapPodState>())
             val cacheFlow = MutableStateFlow<Map<String, CachedDeviceState>>(emptyMap())
@@ -655,8 +644,6 @@ class DeviceMonitorTest : BaseTest() {
             (received.size - initialEmissionCount) shouldBe 2
             // The cache write must NOT have been attempted — the failure was upstream of save().
             coVerify(exactly = 0) { deviceStateCache.save(any(), any()) }
-            // Dedup: even though merge failed on every emission for the same profile, only one report.
-            verify(exactly = 1) { reporter.notify(any()) }
 
             collector.cancel()
         }

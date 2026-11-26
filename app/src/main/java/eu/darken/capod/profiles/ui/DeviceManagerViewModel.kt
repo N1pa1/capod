@@ -2,9 +2,7 @@ package eu.darken.capod.profiles.ui
 
 import dagger.hilt.android.lifecycle.HiltViewModel
 import eu.darken.capod.common.coroutine.DispatcherProvider
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 
 import eu.darken.capod.common.navigation.Nav
 import eu.darken.capod.common.uix.ViewModel4
@@ -29,22 +27,18 @@ class DeviceManagerViewModel @Inject constructor(
     )
 
     fun onAddDevice() {
-        log(TAG, INFO) { "onAddDevice()" }
         navTo(Nav.Main.DeviceProfileCreation())
     }
 
     fun onEditProfile(profile: DeviceProfile) {
-        log(TAG, INFO) { "onEditProfile(): $profile" }
         navTo(Nav.Main.DeviceProfileCreation(profileId = profile.id))
     }
 
     fun onDeviceSettings(profile: DeviceProfile) {
-        log(TAG, INFO) { "onDeviceSettings(): $profile" }
         navTo(Nav.Main.DeviceSettings(profileId = profile.id))
     }
 
     fun onReorder(profileIds: List<ProfileId>) = launch {
-        log(TAG, INFO) { "onReorder(): ${profileIds.size} profiles" }
         deviceProfilesRepo.reorderProfilesById(profileIds)
     }
 

@@ -1,10 +1,7 @@
 package eu.darken.capod.common.bluetooth
 
 import android.bluetooth.le.ScanResult
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -22,9 +19,7 @@ class BleScanResultForwarder @Inject constructor() {
     val results: Flow<Collection<ScanResult>> = forwarder
 
     fun forward(scanResults: Collection<ScanResult>) {
-        log(TAG, VERBOSE) { "forward(${scanResults.logSummary()})" }
         val success = forwarder.tryEmit(scanResults)
-        if (!success) log(TAG, WARN) { "Failed to forward (overflow?) ${scanResults.logSummary()}" }
     }
 
     companion object {

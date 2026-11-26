@@ -8,10 +8,7 @@ import eu.darken.capod.common.TimeSource
 import eu.darken.capod.common.bluetooth.ScannerMode
 import eu.darken.capod.common.coroutine.DispatcherProvider
 import eu.darken.capod.common.datastore.valueBlocking
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.uix.ViewModel4
 import eu.darken.capod.main.core.GeneralSettings
 import eu.darken.capod.monitor.core.DeviceMonitor
@@ -56,7 +53,7 @@ class TroubleShooterViewModel @Inject constructor(
 
     init {
         _bleState
-            .onEach { log(TAG) { "New BLE State: $it" } }
+            .onEach { Unit }
             .launchIn(vmScope)
     }
 
@@ -86,10 +83,8 @@ class TroubleShooterViewModel @Inject constructor(
 
     fun troubleShootBle() = launch(context = dispatcherProvider.IO) {
         if (!runLock.tryLock()) {
-            log(TAG, WARN) { "troubleShootBle() ignored, a run is already in progress" }
             return@launch
         }
-        log(TAG, INFO) { "troubleShootBle()" }
 
         try {
             bleScanModeController.withTemporaryOverride(ScannerMode.LOW_LATENCY) override@{
@@ -120,7 +115,6 @@ class TroubleShooterViewModel @Inject constructor(
                             blePodMonitor.setCompatOverride(combo)
                             blePodMonitor.setUnfilteredOverride(unfiltered)
                             val devices = collectFreshDevices()
-                            log(TAG) { "SCAN: Fresh BLE devices: $devices" }
                             if (devices.isNotEmpty()) {
                                 progress("SCAN: Received data from ${devices.size} BLE devices")
                             } else {
@@ -168,7 +162,7 @@ class TroubleShooterViewModel @Inject constructor(
                         progress("Checking all closeby headphones.")
 
                         val otherDevices = collectFreshDevices()
-                        otherDevices.forEachIndexed { index, dev -> log(TAG) { "Device #$index: $dev" } }
+                        otherDevices.forEachIndexed { index, dev -> Unit }
 
                         val candidate = otherDevices
                             .filter { it !is UnknownSnapshotBle }
@@ -184,7 +178,6 @@ class TroubleShooterViewModel @Inject constructor(
 
                         progress("Headphones found nearby, but not detected as yours.\n")
                         progress("Creating profile for closest headphones.")
-                        log(TAG, INFO) { "Candidate is $candidate" }
 
                         profilesRepo.addProfile(
                             profile = AppleDeviceProfile(

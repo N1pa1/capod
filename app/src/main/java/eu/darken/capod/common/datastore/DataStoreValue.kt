@@ -8,14 +8,12 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.log
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 
 class DataStoreValue<T>(
     private val dataStore: DataStore<Preferences>,
@@ -46,7 +44,6 @@ class DataStoreValue<T>(
                 prefs[key as Preferences.Key<Any>] = raw
             }
         }
-        log(TAG, VERBOSE) { "DataStoreValue($keyName) updated from $old to $new" }
         @Suppress("UNCHECKED_CAST")
         return Updated(old as T, new as T)
     }

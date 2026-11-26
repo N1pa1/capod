@@ -8,10 +8,7 @@ import eu.darken.capod.common.WebpageTool
 import eu.darken.capod.common.bluetooth.BluetoothDevice2
 import eu.darken.capod.common.bluetooth.BluetoothManager2
 import eu.darken.capod.common.coroutine.DispatcherProvider
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.SingleEventFlow
 import eu.darken.capod.common.fromHex
 import eu.darken.capod.common.toHex
@@ -165,27 +162,22 @@ class DeviceProfileCreationViewModel @Inject constructor(
 
     fun updateModel(model: PodModel) {
         _currentState.value = _currentState.value.copy(selectedModel = model)
-        log(TAG, INFO) { "Selected model: $model" }
     }
 
     fun updateIdentityKey(key: IdentityResolvingKey?) {
         _currentState.value = _currentState.value.copy(identityKeyHex = key?.toHex())
-        log(TAG, INFO) { "Identity key updated: ${key != null}" }
     }
 
     fun updateEncryptionKey(key: ProximityEncryptionKey?) {
         _currentState.value = _currentState.value.copy(encryptionKeyHex = key?.toHex())
-        log(TAG, INFO) { "Encryption key updated: ${key != null}" }
     }
 
     fun updateSelectedDevice(device: BluetoothDevice2?) {
         _currentState.value = _currentState.value.copy(selectedDeviceAddress = device?.address)
-        log(TAG, INFO) { "Selected device updated: ${device?.name} (${device?.address})" }
     }
 
     fun updateMinimumSignalQuality(quality: Float) {
         _currentState.value = _currentState.value.copy(minimumSignalQuality = quality)
-        log(TAG, INFO) { "Minimum signal quality updated: $quality" }
     }
 
     fun hasUnsavedChanges(): Boolean = _currentState.value != _initialState.value
@@ -196,7 +188,6 @@ class DeviceProfileCreationViewModel @Inject constructor(
     }
 
     fun onBackPressed() {
-        log(TAG, INFO) { "onBackPressed()" }
         if (hasUnsavedChanges()) {
             showUnsavedChangesEvent.tryEmit(Unit)
         } else {
@@ -205,7 +196,6 @@ class DeviceProfileCreationViewModel @Inject constructor(
     }
 
     fun saveProfile() {
-        log(TAG, INFO) { "saveProfile()" }
         val editorState = _currentState.value
         val name = editorState.name.trim()
 
@@ -215,7 +205,6 @@ class DeviceProfileCreationViewModel @Inject constructor(
         }
 
         if (editorState.selectedModel == null) {
-            log(TAG, INFO) { "No model selected" }
             return
         }
 
@@ -234,7 +223,6 @@ class DeviceProfileCreationViewModel @Inject constructor(
                             address = editorState.selectedDeviceAddress,
                         )
                     }
-                    log(TAG, INFO) { "Profile updated: $profileId" }
                 } else {
                     val profile = AppleDeviceProfile(
                         id = UUID.randomUUID().toString(),
@@ -246,18 +234,15 @@ class DeviceProfileCreationViewModel @Inject constructor(
                         address = editorState.selectedDeviceAddress,
                     )
                     deviceProfilesRepo.addProfile(profile)
-                    log(TAG, INFO) { "Profile created: $profile" }
                 }
                 exitScreen()
             } catch (e: Exception) {
-                log(TAG, WARN) { "Failed to save profile: $e" }
                 errorEvents.emitBlocking(e)
             }
         }
     }
 
     fun requestDeleteProfile() {
-        log(TAG, INFO) { "requestDeleteProfile()" }
         showDeleteConfirmationEvent.tryEmit(Unit)
     }
 
@@ -267,10 +252,8 @@ class DeviceProfileCreationViewModel @Inject constructor(
             launch {
                 try {
                     deviceProfilesRepo.removeProfile(id)
-                    log(TAG, INFO) { "Profile deleted: $id" }
                     exitScreen()
                 } catch (e: Exception) {
-                    log(TAG, WARN) { "Failed to delete profile: $e" }
                     errorEvents.emitBlocking(e)
                 }
             }
@@ -278,7 +261,6 @@ class DeviceProfileCreationViewModel @Inject constructor(
     }
 
     fun discardChanges() {
-        log(TAG, INFO) { "discardChanges()" }
         exitScreen()
     }
 
@@ -302,13 +284,10 @@ class DeviceProfileCreationViewModel @Inject constructor(
                     )
                     _initialState.value = loadedState
                     _currentState.value = loadedState
-                    log(TAG, INFO) { "Profile loaded: ${profile.label}" }
                 } else {
-                    log(TAG, WARN) { "Profile not found: $profileId" }
                     errorEvents.emitBlocking(IllegalArgumentException("Profile not found"))
                 }
             } catch (e: Exception) {
-                log(TAG, WARN) { "Failed to load profile: $e" }
                 errorEvents.emitBlocking(e)
             }
         }

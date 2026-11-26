@@ -7,8 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.darken.capod.R
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import java.util.concurrent.locks.ReentrantLock
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,7 +22,6 @@ class ClipboardHelper @Inject constructor(
             context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         } else {
             // java.lang.RuntimeException · Can't create handler inside thread that has not called Looper.prepare()
-            log(TAG) { "Clipboard is not initialized on the main thread, applying workaround" }
             val lock = ReentrantLock()
             val lockCondition = lock.newCondition()
 

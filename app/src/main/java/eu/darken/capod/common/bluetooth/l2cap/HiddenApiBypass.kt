@@ -1,8 +1,6 @@
 package eu.darken.capod.common.bluetooth.l2cap
 
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import java.lang.invoke.MethodHandles
 import java.lang.invoke.MethodType
 import java.lang.reflect.Method
@@ -116,7 +114,6 @@ object HiddenApiBypass {
                     }
                     stubMethod.invoke(runtime, allPrefixes as Any)
                     exemptionsSet = true
-                    log(TAG, VERBOSE) { "setHiddenApiExemptions OK: ${allPrefixes.contentToString()}" }
                 }
 
                 if (runtime != null && exemptionsSet) break

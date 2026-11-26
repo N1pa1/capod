@@ -2,9 +2,7 @@ package eu.darken.capod.pods.core.apple.ble.protocol
 
 import android.bluetooth.le.ScanFilter
 import dagger.Reusable
-import eu.darken.capod.common.debug.logging.Logging.Priority.DEBUG
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import javax.inject.Inject
 
 
@@ -14,7 +12,6 @@ object ProximityPairing {
     class Decoder @Inject constructor() {
         fun decode(message: ContinuityProtocol.Message): ProximityMessage? {
             if (message.type != CONTINUITY_PROTOCOL_MESSAGE_TYPE_PROXIMITY_PAIRING) {
-                log(TAG) { "Not a proximity pairing message: $message" }
                 return null
             }
 
@@ -22,10 +19,6 @@ object ProximityPairing {
             // format, e.g. prefix 0x07 from the identity address on connect (#603). Their bytes
             // are garbage at the standard offsets and would create a ghost device.
             if (message.data.firstOrNull() != PAIRING_MESSAGE_PREFIX) {
-                log(TAG, DEBUG) {
-                    val hex = message.data.joinToString(" ") { "%02X".format(it.toInt()) }
-                    "Dropping proximity pairing message with unsupported prefix: [$hex]"
-                }
                 return null
             }
 

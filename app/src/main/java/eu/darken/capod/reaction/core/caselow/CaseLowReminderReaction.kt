@@ -1,9 +1,6 @@
 package eu.darken.capod.reaction.core.caselow
 
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.monitor.core.DeviceMonitor
 import eu.darken.capod.monitor.core.devicesWithProfiles
@@ -60,7 +57,6 @@ class CaseLowReminderReaction @Inject constructor(
                 trackers.keys.filter { it !in enabled }.forEach { profileId ->
                     trackers.remove(profileId)
                     thresholds.remove(profileId)
-                    log(TAG, INFO) { "Reminder disabled for $profileId, cancelling" }
                     emit(Event.CancelNotification(profileId))
                 }
 
@@ -72,7 +68,6 @@ class CaseLowReminderReaction @Inject constructor(
                     )
                     val previousThreshold = thresholds.put(profile.id, threshold)
                     if (previousThreshold != null && previousThreshold != threshold) {
-                        log(TAG, INFO) { "Threshold changed for ${profile.id} ($previousThreshold -> $threshold)" }
                         tracker.process(Input.Reset)
                         emit(Event.CancelNotification(profile.id))
                     }
@@ -90,17 +85,14 @@ class CaseLowReminderReaction @Inject constructor(
                     val armedBefore = tracker.isArmed
                     val output = tracker.process(input)
                     if (tracker.isArmed != armedBefore) {
-                        log(TAG, VERBOSE) { "${profile.id}: armed=${tracker.isArmed} (output=$output, input=$input)" }
                     }
                     when (output) {
                         is Output.Show -> {
                             val label = device?.label ?: profile.label
-                            log(TAG, INFO) { "Case low for ${profile.id} ($label) at ${output.casePercent}%" }
                             emit(Event.ShowNotification(profile.id, label, output.casePercent))
                         }
 
                         Output.Cancel -> {
-                            log(TAG, INFO) { "Case charging or above threshold for ${profile.id}, cancelling" }
                             emit(Event.CancelNotification(profile.id))
                         }
 

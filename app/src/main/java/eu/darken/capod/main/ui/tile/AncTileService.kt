@@ -10,10 +10,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import eu.darken.capod.R
 import eu.darken.capod.common.bluetooth.BluetoothAddress
 import eu.darken.capod.common.coroutine.DispatcherProvider
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.throttleLatest
 import eu.darken.capod.common.hasApiLevel
 import eu.darken.capod.main.ui.MainActivity
@@ -44,54 +41,43 @@ class AncTileService : TileService() {
 
     override fun onCreate() {
         super.onCreate()
-        log(TAG, VERBOSE) { "onCreate(instance=$instanceId, sinceDestroy=${elapsedSinceLastDestroy()})" }
     }
 
     override fun onTileAdded() {
-        log(TAG, VERBOSE) { "onTileAdded(instance=$instanceId)" }
         // Render a static placeholder so we never block SystemUI's bind path on a
         // first-emission DataStore/Billing read. onStartListening will fill in real state.
         renderTile(AncTileState.Connecting)
     }
 
     override fun onStartListening() {
-        log(TAG, VERBOSE) { "onStartListening(instance=$instanceId, sinceDestroy=${elapsedSinceLastDestroy()})" }
         listenScope?.cancel()
         val scope = CoroutineScope(SupervisorJob() + dispatcherProvider.Default)
         listenScope = scope
         scope.launch {
             stateStore.state.throttleLatest(250).collect { state ->
-                log(TAG, VERBOSE) { "collector: state=$state" }
                 withContext(dispatcherProvider.Main) { renderTile(state) }
             }
         }
     }
 
     override fun onStopListening() {
-        log(TAG, VERBOSE) { "onStopListening(instance=$instanceId)" }
         listenScope?.cancel()
         listenScope = null
     }
 
     override fun onDestroy() {
         val now = SystemClock.elapsedRealtime()
-        log(TAG, VERBOSE) { "onDestroy(instance=$instanceId)" }
         lastDestroyAt = now
         listenScope?.cancel()
         super.onDestroy()
     }
 
     override fun onClick() {
-        log(TAG, VERBOSE) { "onClick(instance=$instanceId, sinceDestroy=${elapsedSinceLastDestroy()}) received tap" }
         val state = stateStore.currentState()
-        log(TAG, VERBOSE) {
-            "onClick: resolved from state store=$state"
-        }
         dispatchClick(state)
     }
 
     private fun dispatchClick(state: AncTileState) {
-        log(TAG, VERBOSE) { "dispatchClick($state)" }
         when (state) {
             AncTileState.NotPro,
             AncTileState.PermissionRequired -> openMainActivityWithUpgrade()
@@ -109,15 +95,10 @@ class AncTileService : TileService() {
 
     private fun sendNextMode(state: AncTileState.Active) {
         val nextMode = pickNextMode(state.visible, state.current, state.pending)
-        log(TAG, VERBOSE) {
-            "sendNextMode: visible=${state.visible} current=${state.current} pending=${state.pending} -> next=$nextMode"
-        }
         if (nextMode == null || nextMode == (state.pending ?: state.current)) {
-            log(TAG, VERBOSE) { "sendNextMode: no advance possible (visible=${state.visible})" }
             return
         }
         val address: BluetoothAddress = state.deviceAddress ?: run {
-            log(TAG, WARN) { "sendNextMode: state has no device address" }
             return
         }
 
@@ -148,10 +129,8 @@ class AncTileService : TileService() {
 
     private fun renderTile(state: AncTileState) {
         val tile = qsTile ?: run {
-            log(TAG, VERBOSE) { "renderTile: skipped, qsTile is null (state=$state)" }
             return
         }
-        log(TAG, VERBOSE) { "renderTile: $state" }
         val baseLabel = getString(R.string.tile_anc_label)
 
         val (subtitle, iconRes, tileState) = when (state) {

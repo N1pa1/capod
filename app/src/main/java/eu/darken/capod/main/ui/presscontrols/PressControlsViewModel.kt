@@ -2,10 +2,7 @@ package eu.darken.capod.main.ui.presscontrols
 
 import dagger.hilt.android.lifecycle.HiltViewModel
 import eu.darken.capod.common.coroutine.DispatcherProvider
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.SingleEventFlow
 import eu.darken.capod.common.navigation.Nav
 import eu.darken.capod.common.permissions.Permission
@@ -140,7 +137,6 @@ class PressControlsViewModel @Inject constructor(
     }
 
     private fun setSide(bud: Side, action: StemAction) = launch {
-        log(TAG, INFO) { "setSide($bud, $action)" }
         val profileId = targetProfileId.value ?: return@launch
         val currentProfile = profilesRepo.profiles.first()
             .filterIsInstance<AppleDeviceProfile>()
@@ -185,13 +181,11 @@ class PressControlsViewModel @Inject constructor(
     fun setRightLong(action: StemAction) = setSide(Side.RIGHT_LONG, action)
 
     fun resetAll() = launch {
-        log(TAG, INFO) { "resetAll()" }
         val profileId = targetProfileId.value ?: return@launch
         profilesRepo.updateAppleProfile(profileId) { it.copy(stemActions = StemActionsConfig()) }
     }
 
     fun onOverlayPermissionResult() {
-        log(TAG) { "onOverlayPermissionResult()" }
         permissionTool.recheck()
     }
 
@@ -206,9 +200,7 @@ class PressControlsViewModel @Inject constructor(
         val address = currentAddress() ?: return@launch
         try {
             aapManager.sendCommand(address, command)
-            log(TAG, INFO) { "Sent $command to $address" }
         } catch (e: Exception) {
-            log(TAG, WARN) { "Failed to send $command: ${e.message}" }
             events.emit(Event.SendFailed(command, e.message))
         }
     }

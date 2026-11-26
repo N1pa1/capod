@@ -2,9 +2,7 @@ package eu.darken.capod.pods.core.unknown
 
 import eu.darken.capod.common.bluetooth.BleScanResult
 import eu.darken.capod.common.SystemTimeSource
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.pods.core.apple.ble.BlePodSnapshot
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -82,7 +80,6 @@ class UnknownDeviceFactory @Inject constructor() {
 
         knownDevices.values.toList().forEach { knownDevice ->
             if (knownDevice.isOlderThan(Duration.ofSeconds(20))) {
-                log(TAG, VERBOSE) { "searchHistory1: Removing stale known device: $knownDevice" }
                 knownDevices.remove(knownDevice.id)
             }
         }
@@ -96,10 +93,9 @@ class UnknownDeviceFactory @Inject constructor() {
 
         val recognizedDevice: KnownDevice? = knownDevices.values
             .firstOrNull { it.lastAddress == scanResult.address }
-            ?.also { log(TAG, VERBOSE) { "searchHistory1: Recovered previous ID via address: $it" } }
+            ?.also { Unit }
 
         if (recognizedDevice == null) {
-            log(TAG) { "searchHistory1: Didn't recognize: $current" }
         }
 
         return recognizedDevice
@@ -117,7 +113,6 @@ class UnknownDeviceFactory @Inject constructor() {
             }
 
             else -> {
-                log(TAG) { "searchHistory1: Creating new history for $device" }
                 KnownDevice(
                     id = device.identifier,
                     seenFirstAt = device.seenFirstAt,

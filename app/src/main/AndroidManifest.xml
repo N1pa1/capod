@@ -113,16 +113,6 @@
                 android:resource="@xml/anc_widget_info" />
         </receiver>
 
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.provider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_provider_paths" />
-        </provider>
-
         <!-- Widget configuration -->
         <activity
             android:name=".main.ui.widget.WidgetConfigurationActivity"
@@ -145,11 +135,6 @@
                 tools:node="remove" />
 
         </provider>
-
-        <!-- Debug stuff-->
-        <activity
-            android:name=".common.debug.recording.ui.RecorderActivity"
-            android:theme="@style/AppTheme" />
 
         <service
             android:name=".monitor.core.worker.MonitorService"

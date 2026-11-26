@@ -4,12 +4,7 @@ import eu.darken.capod.common.bluetooth.BluetoothAddress
 import eu.darken.capod.common.bluetooth.BluetoothManager2
 import eu.darken.capod.common.TimeSource
 import eu.darken.capod.common.coroutine.AppScope
-import eu.darken.capod.common.debug.Bugs
-import eu.darken.capod.common.debug.logging.Logging.Priority.ERROR
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.replayingShare
 import eu.darken.capod.monitor.core.aap.AapLifecycleManager
 import eu.darken.capod.monitor.core.ble.BlePodMonitor
@@ -242,14 +237,12 @@ class DeviceMonitor @Inject constructor(
                 val existing = deviceStateCache.cachedStates.value[profileId]
                 val newState = device.copy(cached = existing).toCachedState(existing, timeSource.now()) ?: continue
 
-                log(TAG, VERBOSE) { "Persisting state for $profileId" }
                 deviceStateCache.save(profileId, newState)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log(TAG, ERROR) { "Failed to persist state for $profileId: ${e.asLog()}" }
                 if (reportedPersistFailures.add(profileId)) {
-                    runCatching { Bugs.report(tag = TAG, message = "persistLiveDevices failed for $profileId", exception = e) }
+                    runCatching { Unit }
                 }
             }
         }
@@ -263,25 +256,19 @@ class DeviceMonitor @Inject constructor(
     )
 
     suspend fun getDeviceForProfile(profileId: String): PodDevice? {
-        log(TAG) { "getDeviceForProfile(profileId=$profileId)" }
 
         val liveDevice = devices.firstOrNull()?.firstOrNull { it.profileId == profileId }
         if (liveDevice != null) {
-            log(TAG) { "Found live device for profile $profileId" }
             return liveDevice
         }
 
         val profile = profilesRepo.profiles.firstOrNull()?.firstOrNull { it.id == profileId }
         if (profile == null) {
-            log(TAG) { "No profile with id $profileId" }
             return null
         }
         val cached = deviceStateCache.load(profileId)
         val aap = aapManager.allStates.value.forProfile(profile)
 
-        log(TAG) {
-            "Synthesizing device for profile $profileId (cached=${cached != null}, aap=${aap != null})"
-        }
         return PodDevice(
             profileId = profileId,
             label = profile.label,

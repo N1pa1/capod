@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "${projectConfig.packageName}.e2e"
-    compileSdk = projectConfig.compileSdk
+    compileSdk = 36
 
     defaultConfig {
         minSdk = projectConfig.minSdk

@@ -30,7 +30,6 @@ internal data class AncDecision(
     val podState: AapPodState,
     val runtimeState: AncRuntimeState,
     val timerActions: List<EngineTimerAction> = emptyList(),
-    val logs: List<String> = emptyList(),
 )
 
 internal class AapAncController {
@@ -65,7 +64,6 @@ internal class AapAncController {
                 podState = applyAncSetting(podState, key, value, now, isRecentAncSend),
                 runtimeState = updatedRuntime.copy(pendingDebouncedAnc = null),
                 timerActions = timerActions,
-                logs = listOf("Setting: ${key.simpleName} = $value [was: $previous]"),
             )
         } else {
             timerActions.plusAssign(EngineTimerAction.Start(EngineTimerKey.AncDebounce, 1500L))
@@ -98,7 +96,6 @@ internal class AapAncController {
         return AncDecision(
             podState = applyAncSetting(podState, pending.key, pending.value, now, isRecentAncSend),
             runtimeState = runtimeState.copy(pendingDebouncedAnc = null),
-            logs = listOf("Setting: ${pending.key.simpleName} = ${pending.value} [was: ${pending.previous}]"),
         )
     }
 
@@ -120,9 +117,6 @@ internal class AapAncController {
                     AapSetting.AllowOffOption(enabled = true),
                 ),
                 runtimeState = runtimeState,
-                logs = listOf(
-                    "Inferred: AllowOffOption = AllowOffOption(enabled=true) (from stable in-ear AncMode=OFF)",
-                ),
             )
         }
         return AncDecision(podState, runtimeState)
@@ -141,7 +135,6 @@ internal class AapAncController {
                 ),
                 runtimeState = runtimeState,
                 timerActions = listOf(EngineTimerAction.Cancel(EngineTimerKey.AllowOffInference)),
-                logs = listOf("Inferred: AllowOffOption = false (OFF mode rejected by device)"),
             )
         }
         return AncDecision(

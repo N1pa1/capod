@@ -3,10 +3,7 @@ package eu.darken.capod.pods.core.apple.ble.protocol
 import android.annotation.SuppressLint
 import eu.darken.capod.common.bluetooth.BluetoothAddress
 import eu.darken.capod.common.bluetooth.redactedForLogs
-import eu.darken.capod.common.debug.logging.Logging
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 import javax.inject.Inject
@@ -31,9 +28,6 @@ class RPAChecker @Inject constructor() {
         val octets = address.parseOctets()
         when {
             octets == null -> {
-                log(TAG, Logging.Priority.WARN) {
-                    "Failed to resolve RPA, malformed address: ${address.redactedForLogs()}"
-                }
                 null
             }
             matchesHash(octets, irk) -> AddressOrder.STANDARD
@@ -42,10 +36,6 @@ class RPAChecker @Inject constructor() {
                 ?.let { AddressOrder.REVERSED }
         }
     } catch (e: Exception) {
-        log(
-            TAG,
-            Logging.Priority.ERROR
-        ) { "Failed to resolve RPA\naddress=${address.redactedForLogs()}\nIRK=${irk.size}B\n${e.asLog()}" }
         null
     }
 

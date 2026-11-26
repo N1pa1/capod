@@ -22,11 +22,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dagger.hilt.android.qualifiers.ApplicationContext
-import eu.darken.capod.common.debug.logging.Logging.Priority.ERROR
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.theming.CapodTheme
 import eu.darken.capod.main.core.GeneralSettings
 import eu.darken.capod.main.core.currentThemeState
@@ -60,22 +56,17 @@ class PopUpWindow @Inject constructor(
 
     fun show(device: PodDevice) {
         if (isMainActivityVisible) {
-            log(TAG) { "Suppressing popup, MainActivity is visible" }
             return
         }
         try {
-            log(TAG, INFO) { "open()" }
             popUpLifecycle.show(device)
         } catch (e: Exception) {
-            log(TAG, ERROR) { "open() failed: ${e.asLog()}" }
         }
     }
 
     fun close() = try {
-        log(TAG, INFO) { "close()" }
         popUpLifecycle.close()
     } catch (e: Exception) {
-        log(TAG, ERROR) { "close() failed: ${e.asLog()}" }
     }
 
     // Fresh params per window, so the NOT_TOUCHABLE flag of an exit can't carry over to the next popup.
@@ -117,7 +108,6 @@ class PopUpWindow @Inject constructor(
                 // ACTION_OUTSIDE only reaches the window's root view, not its children.
                 setOnTouchListener { _, event ->
                     if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-                        log(TAG) { "Touch outside the popup, closing" }
                         close()
                     }
                     false

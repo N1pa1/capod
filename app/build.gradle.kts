@@ -11,7 +11,8 @@ plugins {
 apply(plugin = "dagger.hilt.android.plugin")
 
 android {
-    compileSdk = projectConfig.compileSdk
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         namespace = projectConfig.packageName

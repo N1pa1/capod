@@ -18,10 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import eu.darken.capod.R
-import eu.darken.capod.common.debug.logging.Logging.Priority.ERROR
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 
 @Composable
 fun ErrorEventHandler(source: ErrorEventSource2) {
@@ -70,7 +67,6 @@ private fun ComposeErrorDialog(
         try {
             action(activity!!)
         } catch (e: Exception) {
-            log(TAG, ERROR) { "Error action failed: ${e.asLog()}" }
             // A dispatch that ships its own failure copy keeps the dialog open and shows it inline
             // (no length cap, unlike a Toast). Never latched: the dismiss button stays available.
             errorMessage?.let {

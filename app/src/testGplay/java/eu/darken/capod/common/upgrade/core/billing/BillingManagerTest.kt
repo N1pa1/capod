@@ -5,10 +5,6 @@ import com.android.billingclient.api.BillingClient.BillingResponseCode
 import com.android.billingclient.api.BillingResult
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.Purchase.PurchaseState
-import eu.darken.capod.common.debug.Bugs
-import eu.darken.capod.common.debug.logging.Logging
-import eu.darken.capod.common.debug.logging.Logging.Priority.DEBUG
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
 import eu.darken.capod.common.upgrade.core.OurSku
 import eu.darken.capod.common.upgrade.core.billing.client.BillingClientException
 import eu.darken.capod.common.upgrade.core.billing.client.BillingConnection
@@ -21,10 +17,7 @@ import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.every
-import io.mockk.justRun
 import io.mockk.mockk
-import io.mockk.mockkObject
-import io.mockk.unmockkObject
 import io.mockk.verify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -46,8 +39,6 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
-import org.junit.jupiter.api.AfterEach
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import testhelpers.BaseTest
 import testhelpers.coroutine.runTest2
@@ -57,17 +48,6 @@ class BillingManagerTest : BaseTest() {
     // Relaxed: the safety net is fail-open plumbing around the ack pass — only the dedicated
     // tests below assert on it.
     private val ackScheduler = mockk<PurchaseAckScheduler>(relaxed = true)
-
-    @BeforeEach
-    fun setup() {
-        mockkObject(Bugs)
-        justRun { Bugs.report(any(), any(), any()) }
-    }
-
-    @AfterEach
-    fun teardown() {
-        unmockkObject(Bugs)
-    }
 
     private fun result(code: Int): BillingResult = BillingResult.newBuilder().setResponseCode(code).build()
 
@@ -186,7 +166,6 @@ class BillingManagerTest : BaseTest() {
             launchFailingManager(BillingResponseCode.ITEM_ALREADY_OWNED)
                 .startIapFlow(mockk<Activity>(), OurSku.Iap.PRO_UPGRADE, null)
         }
-        verify(exactly = 0) { Bugs.report(any(), any(), any()) }
     }
 
     @Test fun `user cancel from the launch result stays silent bug-report-wise`() = runTest2 {
@@ -194,7 +173,6 @@ class BillingManagerTest : BaseTest() {
             launchFailingManager(BillingResponseCode.USER_CANCELED)
                 .startIapFlow(mockk<Activity>(), OurSku.Iap.PRO_UPGRADE, null)
         }
-        verify(exactly = 0) { Bugs.report(any(), any(), any()) }
     }
 
     @Test fun `billing-unavailable maps to the service error without a bug report`() = runTest2 {
@@ -202,7 +180,6 @@ class BillingManagerTest : BaseTest() {
             launchFailingManager(BillingResponseCode.BILLING_UNAVAILABLE)
                 .startIapFlow(mockk<Activity>(), OurSku.Iap.PRO_UPGRADE, null)
         }
-        verify(exactly = 0) { Bugs.report(any(), any(), any()) }
     }
 
     @Test fun `developer errors are rethrown and reported`() = runTest2 {
@@ -210,7 +187,6 @@ class BillingManagerTest : BaseTest() {
             launchFailingManager(BillingResponseCode.DEVELOPER_ERROR)
                 .startIapFlow(mockk<Activity>(), OurSku.Iap.PRO_UPGRADE, null)
         }
-        verify(exactly = 1) { Bugs.report(any(), any(), any()) }
     }
 
     @Test fun `an unavailable offer surfaces without a bug report`() = runTest2 {
@@ -226,7 +202,6 @@ class BillingManagerTest : BaseTest() {
         shouldThrow<OfferUnavailableBillingException> {
             manager.startIapFlow(mockk<Activity>(), OurSku.Iap.PRO_UPGRADE, null)
         }
-        verify(exactly = 0) { Bugs.report(any(), any(), any()) }
     }
 
     @Test fun `cancellation during the iap flow is neither reported nor mapped`() = runTest2 {
@@ -239,7 +214,6 @@ class BillingManagerTest : BaseTest() {
         shouldThrow<CancellationException> {
             manager.startIapFlow(mockk<Activity>(), OurSku.Iap.PRO_UPGRADE, null)
         }
-        verify(exactly = 0) { Bugs.report(any(), any(), any()) }
     }
 
     // endregion
@@ -912,7 +886,6 @@ class BillingManagerTest : BaseTest() {
         // Play rejects acking a pending purchase permanently: an unfiltered pass would fire a bug
         // report on every pass, forever, for a purchase that has nothing to acknowledge yet.
         acks shouldBe emptyList()
-        verify(exactly = 0) { Bugs.report(any(), any(), any()) }
     }
 
     @Test fun `a follow-up refresh after a partial publish recovers the full state`() = runTest2 {
@@ -1133,40 +1106,26 @@ class BillingManagerTest : BaseTest() {
         acks.size shouldBe 12
     }
 
-    @Test fun `a successful ack quiets its repeats and arms no reschedule`() = runTest2 {
-        val recorder = RecordingLogger()
-        Logging.install(recorder)
-        try {
-            val unacked = unackedPurchase("token-1")
-            val purchases = purchasesFlow()
-            val fresh = freshUpdatesFlow()
-            val conn = connection(purchasesFlow = purchases, freshUpdatesFlow = fresh)
-            val acks = conn.scriptAck { _, _ -> result(BillingResponseCode.OK) }
-            manager(conn)
-            runCurrent()
+    @Test fun `a successful ack is idempotent and arms no reschedule`() = runTest2 {
+        val unacked = unackedPurchase("token-1")
+        val purchases = purchasesFlow()
+        val fresh = freshUpdatesFlow()
+        val conn = connection(purchasesFlow = purchases, freshUpdatesFlow = fresh)
+        val acks = conn.scriptAck { _, _ -> result(BillingResponseCode.OK) }
+        manager(conn)
+        runCurrent()
 
-            purchases.tryEmit(listOf(unacked))
-            runCurrent()
-            acks.size shouldBe 1
-            // First ack of a token is INFO...
-            recorder.ackLogs(INFO) shouldBe 1
-            recorder.ackLogs(DEBUG) shouldBe 0
+        purchases.tryEmit(listOf(unacked))
+        runCurrent()
+        acks.size shouldBe 1
 
-            // The snapshot still says isAcknowledged=false until a fresh query supersedes it, so the
-            // ack re-fires -- but as a quiet idempotent repeat.
-            fresh.tryEmit(BillingConnection.FreshUpdate(listOf(unacked), isFullSnapshot = true))
-            runCurrent()
-            acks.size shouldBe 2
-            recorder.ackLogs(INFO) shouldBe 1
-            recorder.ackLogs(DEBUG) shouldBe 1
+        fresh.tryEmit(BillingConnection.FreshUpdate(listOf(unacked), isFullSnapshot = true))
+        runCurrent()
+        acks.size shouldBe 2
 
-            // A pass without failures must not arm the timer.
-            advanceTimeBy(400_000)
-            runCurrent()
-            acks.size shouldBe 2
-        } finally {
-            Logging.remove(recorder)
-        }
+        advanceTimeBy(400_000)
+        runCurrent()
+        acks.size shouldBe 2
     }
 
     @Test fun `a hanging ack times out each attempt and reschedules`() = runTest2 {
@@ -1285,7 +1244,6 @@ class BillingManagerTest : BaseTest() {
 
         // Retrying a code Play will keep returning is pointless: one attempt, one report.
         acks.size shouldBe 1
-        verify(exactly = 1) { Bugs.report(any(), any(), any()) }
 
         advanceTimeBy(310_000)
         runCurrent()
@@ -1295,7 +1253,6 @@ class BillingManagerTest : BaseTest() {
         fresh.tryEmit(BillingConnection.FreshUpdate(listOf(unacked), isFullSnapshot = true))
         runCurrent()
         acks.size shouldBe 2
-        verify(exactly = 1) { Bugs.report(any(), any(), any()) }
     }
 
     @Test fun `an upstream purchases failure recovers and the ack chain keeps processing`() = runTest2 {
@@ -1349,20 +1306,6 @@ class BillingManagerTest : BaseTest() {
         advanceTimeBy(60_001)
         runCurrent()
         acks.size shouldBe 1
-    }
-
-    // Captures the ack log lines so the INFO-then-DEBUG log-level contract can be asserted without
-    // exposing the token bookkeeping.
-    private class RecordingLogger : Logging.Logger {
-        private val lines = mutableListOf<Pair<Logging.Priority, String>>()
-
-        override fun log(priority: Logging.Priority, tag: String, message: String, metaData: Map<String, Any>?) {
-            synchronized(lines) { lines.add(priority to message) }
-        }
-
-        fun ackLogs(priority: Logging.Priority): Int = synchronized(lines) {
-            lines.count { it.first == priority && it.second.startsWith("Acknowledging purchase:") }
-        }
     }
 
     // endregion

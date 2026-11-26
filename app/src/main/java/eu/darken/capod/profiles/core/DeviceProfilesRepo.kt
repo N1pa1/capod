@@ -5,10 +5,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.darken.capod.R
 import eu.darken.capod.common.coroutine.AppScope
 import eu.darken.capod.common.datastore.valueBlocking
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.serialization.SerializationCapod
 import eu.darken.capod.main.core.GeneralSettings
 import eu.darken.capod.monitor.core.battery.BatteryDrainStore
@@ -40,12 +37,10 @@ class DeviceProfilesRepo @Inject constructor(
     init {
         scope.launch {
             if (!settings.defaultProfileCreated.valueBlocking) {
-                log(TAG) { "Creating default profile" }
                 var defaultProfile = AppleDeviceProfile(
                     label = context.getString(R.string.profiles_name_default),
                 )
                 if (!settings.singleToMultiMigrationDone.valueBlocking) {
-                    log(TAG) { "Migrating settings default profile" }
                     defaultProfile = defaultProfile.copy(
                         minimumSignalQuality = generalSettings.oldMinimumSignalQuality.valueBlocking,
                         model = generalSettings.oldMainDeviceModel.valueBlocking,
@@ -56,7 +51,6 @@ class DeviceProfilesRepo @Inject constructor(
                     settings.singleToMultiMigrationDone.valueBlocking = true
                 }
 
-                log(TAG) { "Default profile: $defaultProfile" }
                 addProfile(defaultProfile)
                 settings.defaultProfileCreated.valueBlocking = true
             }
@@ -86,7 +80,6 @@ class DeviceProfilesRepo @Inject constructor(
                 legacy.showPopUpOnCaseOpen || legacy.showPopUpOnConnection ||
                 legacy.onePodMode
         } catch (e: Exception) {
-            log(TAG, WARN) { "Failed to detect legacy reaction data: ${e.message}" }
             false
         }
         if (hadData != settings.hadLegacyReactionData.valueBlocking) {
@@ -95,12 +88,10 @@ class DeviceProfilesRepo @Inject constructor(
     }
 
     private suspend fun migrateLegacyReactions() {
-        log(TAG) { "Migrating legacy global reaction settings onto profiles" }
         mutex.withLock {
             val legacy = try {
                 LegacyReactionSettingsReader(context, json).read()
             } catch (e: Exception) {
-                log(TAG, WARN) { "Failed to read legacy reactions, defaulting all profiles: ${e.message}" }
                 null
             }
             val current = settings.profiles.valueBlocking.profiles
@@ -127,7 +118,6 @@ class DeviceProfilesRepo @Inject constructor(
             settings.profiles.valueBlocking = DeviceProfilesContainer(migrated)
             settings.reactionMigrationDone.valueBlocking = true
         }
-        log(TAG) { "Legacy reaction migration complete" }
     }
 
     val profiles: Flow<List<DeviceProfile>> = settings.profiles.flow.map { it.profiles }
@@ -141,7 +131,6 @@ class DeviceProfilesRepo @Inject constructor(
             if (addFirst) add(0, profile) else add(profile)
         }.toList()
         settings.profiles.valueBlocking = DeviceProfilesContainer(updatedProfiles)
-        log(TAG, VERBOSE) { "Added device profile: ${profile.label}" }
     }
 
     suspend fun updateProfile(profile: DeviceProfile) = mutex.withLock {
@@ -152,7 +141,6 @@ class DeviceProfilesRepo @Inject constructor(
             if (it.id == profile.id) profile else it
         }
         settings.profiles.valueBlocking = DeviceProfilesContainer(updatedProfiles)
-        log(TAG, VERBOSE) { "Updated device profile: ${profile.label}" }
     }
 
     /**
@@ -168,7 +156,6 @@ class DeviceProfilesRepo @Inject constructor(
         val currentContainer = settings.profiles.valueBlocking
         val existing = currentContainer.profiles.firstOrNull { it.id == id } as? AppleDeviceProfile
         if (existing == null) {
-            log(TAG, WARN) { "updateAppleProfile($id): profile not found or not AppleDeviceProfile" }
             return@withLock
         }
         val updated = transform(existing)
@@ -176,14 +163,12 @@ class DeviceProfilesRepo @Inject constructor(
         checkAddressUniqueness(updated, otherProfiles)
         val updatedProfiles = currentContainer.profiles.map { if (it.id == id) updated else it }
         settings.profiles.valueBlocking = DeviceProfilesContainer(updatedProfiles)
-        log(TAG, VERBOSE) { "Updated apple device profile: ${updated.label}" }
     }
 
     suspend fun removeProfile(profileId: ProfileId) = mutex.withLock {
         val currentContainer = settings.profiles.valueBlocking
         val updatedProfiles = currentContainer.profiles.filter { it.id != profileId }
         settings.profiles.valueBlocking = DeviceProfilesContainer(updatedProfiles)
-        log(TAG, VERBOSE) { "Removed device profile with ID: $profileId" }
         deviceStateCache.delete(profileId)
         batteryDrainStore.delete(profileId)
     }
@@ -196,7 +181,6 @@ class DeviceProfilesRepo @Inject constructor(
         val byId = current.associateBy { it.id }
         val reordered = orderedIds.map { byId.getValue(it) }
         settings.profiles.valueBlocking = DeviceProfilesContainer(reordered)
-        log(TAG, VERBOSE) { "Reordered ${reordered.size} device profiles by ID" }
     }
 
     suspend fun clear() = mutex.withLock {

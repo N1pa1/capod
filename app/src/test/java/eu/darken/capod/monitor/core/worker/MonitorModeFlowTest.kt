@@ -26,16 +26,18 @@ class MonitorModeFlowTest : BaseTest() {
         knownAddresses: Set<BluetoothAddress> = setOf(KNOWN_ADDRESS),
         connectedAddresses: Set<BluetoothAddress> = emptySet(),
         hasAapSession: Boolean = false,
+        isBluetoothEnabled: Boolean = true,
     ) = MonitorModeState(
         mode = mode,
         hasProfiles = hasProfiles,
         knownAddresses = knownAddresses,
         connectedAddresses = connectedAddresses,
         hasAapSession = hasAapSession,
+        isBluetoothEnabled = isBluetoothEnabled,
     )
 
     @Test
-    fun `nothing connected tears the session down after the timeout`() = runTest {
+    fun `nothing connected tears the session down immediately`() = runTest {
         var teardowns = 0
         val job = monitorModeFlow(
             tag = TAG,
@@ -44,9 +46,6 @@ class MonitorModeFlowTest : BaseTest() {
             onTeardown = { teardowns++ },
         ).launchIn(this)
 
-        advanceTimeBy(TIMEOUT)
-        teardowns shouldBe 0
-
         runCurrent()
         teardowns shouldBe 1
 
@@ -54,7 +53,7 @@ class MonitorModeFlowTest : BaseTest() {
     }
 
     @Test
-    fun `a start request during the window re-arms the countdown`() = runTest {
+    fun `start requests do not keep a session alive without connected pods`() = runTest {
         var teardowns = 0
         val startSignal = MutableStateFlow(0L)
         val job = monitorModeFlow(
@@ -64,19 +63,45 @@ class MonitorModeFlowTest : BaseTest() {
             onTeardown = { teardowns++ },
         ).launchIn(this)
 
-        val bumpedAt = 14_750L
-        advanceTimeBy(bumpedAt)
         runCurrent()
         startSignal.value++
-
-        // The original window would have expired here.
-        advanceTimeBy(TIMEOUT - bumpedAt)
+        advanceTimeBy(TIMEOUT)
         runCurrent()
-        teardowns shouldBe 0
+        teardowns shouldBe 1
 
-        // The re-armed window runs from the start request, not from the state emission.
-        advanceTimeBy(bumpedAt)
-        teardowns shouldBe 0
+        job.cancel()
+    }
+
+    @Test
+    fun `always mode does not run without connected pods`() = runTest {
+        var teardowns = 0
+        val job = monitorModeFlow(
+            tag = TAG,
+            modeStates = flowOf(state(mode = MonitorMode.ALWAYS)),
+            startSignal = MutableStateFlow(0L),
+            onTeardown = { teardowns++ },
+        ).launchIn(this)
+
+        runCurrent()
+        teardowns shouldBe 1
+
+        job.cancel()
+    }
+
+    @Test
+    fun `disabled bluetooth tears the session down even with a stale connection`() = runTest {
+        var teardowns = 0
+        val job = monitorModeFlow(
+            tag = TAG,
+            modeStates = flowOf(
+                state(
+                    connectedAddresses = setOf(KNOWN_ADDRESS),
+                    isBluetoothEnabled = false,
+                )
+            ),
+            startSignal = MutableStateFlow(0L),
+            onTeardown = { teardowns++ },
+        ).launchIn(this)
 
         runCurrent()
         teardowns shouldBe 1

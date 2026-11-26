@@ -9,10 +9,7 @@ import eu.darken.capod.common.bluetooth.NudgeAttemptResult
 import eu.darken.capod.common.bluetooth.NudgeAvailability
 import eu.darken.capod.common.bluetooth.NudgeCapabilityStore
 import eu.darken.capod.common.coroutine.DispatcherProvider
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.SingleEventFlow
 import eu.darken.capod.common.navigation.Nav
 import eu.darken.capod.common.uix.ViewModel4
@@ -236,7 +233,6 @@ class DeviceSettingsViewModel @Inject constructor(
 
     fun forceConnect() = launch {
         if (!isForceConnecting.compareAndSet(expect = false, update = true)) {
-            log(TAG) { "forceConnect already in progress" }
             return@launch
         }
         try {
@@ -247,11 +243,9 @@ class DeviceSettingsViewModel @Inject constructor(
             val bonded = try {
                 bluetoothManager.bondedDevices().first().firstOrNull { it.address == address }
             } catch (e: Exception) {
-                log(TAG, WARN) { "bondedDevices() failed: ${e.message}" }
                 null
             }
             if (bonded == null) {
-                log(TAG, WARN) { "No bonded device for $address — opening Bluetooth settings" }
                 events.tryEmit(Event.OpenBluetoothSettings)
                 return@launch
             }
@@ -262,10 +256,8 @@ class DeviceSettingsViewModel @Inject constructor(
             val result = try {
                 bluetoothManager.nudgeConnection(bonded)
             } catch (e: Exception) {
-                log(TAG, WARN) { "nudgeConnection threw: ${e.message}" }
                 NudgeAttemptResult.Rejected
             }
-            log(TAG, INFO) { "nudgeConnection($bonded) result=$result" }
             nudgeCapabilityStore.record(result)
             if (result != NudgeAttemptResult.Accepted) {
                 events.tryEmit(Event.OpenBluetoothSettings)
@@ -279,10 +271,8 @@ class DeviceSettingsViewModel @Inject constructor(
         val address = currentAddress() ?: return false
         return try {
             aapManager.sendCommand(address, command)
-            log(TAG, INFO) { "Sent $command to $address" }
             true
         } catch (e: Exception) {
-            log(TAG, WARN) { "Failed to send $command: ${e.message}" }
             events.emit(Event.SendFailed(command, e.message))
             false
         }
@@ -345,7 +335,6 @@ class DeviceSettingsViewModel @Inject constructor(
     }
 
     fun setSleepDetection(enabled: Boolean) = launch {
-        log(TAG, INFO) { "setSleepDetection($enabled)" }
         if (enabled && !upgradeRepo.isProForUi()) {
             navTo(Nav.Main.Upgrade())
             return@launch
@@ -359,24 +348,17 @@ class DeviceSettingsViewModel @Inject constructor(
         val address = currentAddress() ?: return@launch
         try {
             aapManager.sendCommand(address, AapCommand.SetDeviceName(name))
-            log(TAG, INFO) { "Sent SetDeviceName to $address" }
         } catch (e: Exception) {
-            log(TAG, WARN) { "Failed to send SetDeviceName: ${e.message}" }
             events.emit(Event.SendFailed(AapCommand.SetDeviceName(name), e.message))
         }
 
         val bonded = try {
             bluetoothManager.bondedDevices().first().firstOrNull { it.address == address }
         } catch (e: Exception) {
-            log(TAG, WARN) { "bondedDevices() failed while renaming: ${e.message}" }
             null
         }
         val aliasOk = bonded?.let { bluetoothManager.setDeviceAlias(it, name) } ?: false
         if (!aliasOk) {
-            log(
-                TAG,
-                WARN
-            ) { "System bond alias rename failed for $address — user must rename in system settings or re-pair" }
             events.emit(Event.SystemRenameUnavailable)
         }
     }
@@ -388,7 +370,6 @@ class DeviceSettingsViewModel @Inject constructor(
         try {
             profilesRepo.updateAppleProfile(profileId, transform)
         } catch (e: Exception) {
-            log(TAG, WARN) { "Failed to update profile $profileId: ${e.message}" }
             errorEvents.emit(e)
         }
     }
@@ -406,14 +387,12 @@ class DeviceSettingsViewModel @Inject constructor(
     }
 
     fun setOnePodMode(enabled: Boolean) {
-        log(TAG, INFO) { "setOnePodMode($enabled)" }
         launch {
             updateProfileNow { it.copy(onePodMode = enabled) }
         }
     }
 
     fun setAutoPlay(enabled: Boolean) = launch {
-        log(TAG, INFO) { "setAutoPlay($enabled)" }
         if (enabled && !upgradeRepo.isProForUi()) {
             navTo(Nav.Main.Upgrade())
             return@launch
@@ -423,7 +402,6 @@ class DeviceSettingsViewModel @Inject constructor(
     }
 
     fun setAutoPause(enabled: Boolean) = launch {
-        log(TAG, INFO) { "setAutoPause($enabled)" }
         if (enabled && !upgradeRepo.isProForUi()) {
             navTo(Nav.Main.Upgrade())
             return@launch
@@ -433,7 +411,6 @@ class DeviceSettingsViewModel @Inject constructor(
     }
 
     fun setStartMusicOnWear(enabled: Boolean) = launch {
-        log(TAG, INFO) { "setStartMusicOnWear($enabled)" }
         if (enabled && !upgradeRepo.isProForUi()) {
             navTo(Nav.Main.Upgrade())
             return@launch
@@ -462,37 +439,30 @@ class DeviceSettingsViewModel @Inject constructor(
     }
 
     fun setAutoConnect(enabled: Boolean) = launch {
-        log(TAG, INFO) { "setAutoConnect($enabled)" }
         updateProfileNow { it.copy(autoConnect = enabled) }
     }
 
     fun setAutoConnectCondition(condition: AutoConnectCondition) = launch {
-        log(TAG, INFO) { "setAutoConnectCondition($condition)" }
         updateProfileNow { it.copy(autoConnectCondition = condition) }
     }
 
     fun setShowPopUpOnCaseOpen(enabled: Boolean) {
-        log(TAG, INFO) { "setShowPopUpOnCaseOpen($enabled)" }
         proGatedReaction(enabled) { it.copy(showPopUpOnCaseOpen = enabled) }
     }
 
     fun setShowPopUpOnConnection(enabled: Boolean) {
-        log(TAG, INFO) { "setShowPopUpOnConnection($enabled)" }
         proGatedReaction(enabled) { it.copy(showPopUpOnConnection = enabled) }
     }
 
     fun setNotifyWhenCharged(enabled: Boolean) {
-        log(TAG, INFO) { "setNotifyWhenCharged($enabled)" }
         proGatedReaction(enabled) { it.copy(notifyWhenCharged = enabled) }
     }
 
     fun setChargedSlotScope(scope: ChargedSlotScope) = launch {
-        log(TAG, INFO) { "setChargedSlotScope($scope)" }
         updateProfileNow { it.copy(chargedSlotScope = scope) }
     }
 
     fun setChargedThreshold(percent: Int) = launch {
-        log(TAG, INFO) { "setChargedThreshold($percent)" }
         val snapped = (percent.toFloat() / ReactionConfig.CHARGED_THRESHOLD_STEP)
             .let { Math.round(it) * ReactionConfig.CHARGED_THRESHOLD_STEP }
             .coerceIn(ReactionConfig.MIN_CHARGED_THRESHOLD, ReactionConfig.MAX_CHARGED_THRESHOLD)
@@ -500,12 +470,10 @@ class DeviceSettingsViewModel @Inject constructor(
     }
 
     fun setNotifyWhenCaseLow(enabled: Boolean) {
-        log(TAG, INFO) { "setNotifyWhenCaseLow($enabled)" }
         proGatedReaction(enabled) { it.copy(notifyWhenCaseLow = enabled) }
     }
 
     fun setCaseLowThreshold(percent: Int) = launch {
-        log(TAG, INFO) { "setCaseLowThreshold($percent)" }
         val snapped = (percent.toFloat() / ReactionConfig.CASE_LOW_THRESHOLD_STEP)
             .let { Math.round(it) * ReactionConfig.CASE_LOW_THRESHOLD_STEP }
             .coerceIn(ReactionConfig.MIN_CASE_LOW_THRESHOLD, ReactionConfig.MAX_CASE_LOW_THRESHOLD)
@@ -513,7 +481,6 @@ class DeviceSettingsViewModel @Inject constructor(
     }
 
     fun setConversationAction(action: ConversationAction) = launch {
-        log(TAG, INFO) { "setConversationAction($action)" }
         // The action picker is only shown while Conversation Awareness is already enabled (the pod
         // emits no speaking frames otherwise), so no need to auto-enable it here.
         if (action != ConversationAction.NOTHING && !upgradeRepo.isProForUi()) {
@@ -524,43 +491,36 @@ class DeviceSettingsViewModel @Inject constructor(
     }
 
     fun setConversationVolumeReduction(percent: Int) = launch {
-        log(TAG, INFO) { "setConversationVolumeReduction($percent)" }
         updateProfileNow { it.copy(conversationVolumeReduction = percent) }
     }
 
     // ── Battery estimate (per-profile) ───────────────────────────────────────
 
     fun setBatteryEstimateEnabled(enabled: Boolean) = launch {
-        log(TAG, INFO) { "setBatteryEstimateEnabled($enabled)" }
         updateProfileNow { it.copy(batteryEstimateEnabled = enabled) }
     }
 
     fun resetBatteryEstimate() = launch {
         val profileId = targetProfileId.value ?: return@launch
-        log(TAG, INFO) { "resetBatteryEstimate($profileId)" }
         batteryEstimator.reset(profileId)
     }
 
 
     fun navToPressControls() = launch {
-        log(TAG, INFO) { "navToPressControls()" }
         val profileId = targetProfileId.value ?: return@launch
         val device = deviceMonitor.getDeviceForProfile(profileId)
         if (device?.isAapReady != true) {
-            log(TAG, INFO) { "navToPressControls(): aborted, device not AAP-ready" }
             return@launch
         }
         navTo(Nav.Main.PressControls(profileId = profileId))
     }
 
     fun navToEditProfile() = launch {
-        log(TAG, INFO) { "navToEditProfile()" }
         val profileId = targetProfileId.value ?: return@launch
         navTo(Nav.Main.DeviceProfileCreation(profileId = profileId))
     }
 
     fun launchUpgrade() {
-        log(TAG, INFO) { "launchUpgrade()" }
         navTo(Nav.Main.Upgrade())
     }
 

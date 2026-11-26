@@ -6,9 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.reaction.core.autoconnect.AutoConnectCondition
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
@@ -34,7 +32,6 @@ class LegacyReactionSettingsReader(context: Context, private val json: Json) {
             try {
                 json.decodeFromString<AutoConnectCondition>(it)
             } catch (e: Exception) {
-                log(TAG, WARN) { "Failed to decode legacy auto-connect condition: ${e.message}" }
                 null
             }
         } ?: AutoConnectCondition.WHEN_SEEN

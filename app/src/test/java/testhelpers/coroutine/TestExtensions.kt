@@ -1,6 +1,5 @@
 package testhelpers.coroutine
 
-import eu.darken.capod.common.debug.logging.asLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
@@ -28,7 +27,7 @@ fun runTest2(
         }
     } catch (e: CancellationException) {
         if (e.message == "autoCancel" && autoCancel) {
-            io.kotest.mpp.log { "Test was auto-cancelled ${e.asLog()}" }
+            io.kotest.mpp.log { "Test was auto-cancelled $e" }
         } else {
             throw e
         }

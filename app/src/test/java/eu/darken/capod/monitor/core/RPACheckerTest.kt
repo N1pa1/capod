@@ -1,14 +1,11 @@
 package eu.darken.capod.monitor.core
 
-import eu.darken.capod.common.debug.logging.Logging
 import eu.darken.capod.common.fromHex
-import eu.darken.capod.common.toHex
 import eu.darken.capod.pods.core.apple.ble.protocol.RPAChecker
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import testhelpers.BaseTest
-import testhelpers.logging.JUnitLogger
 
 class RPACheckerTest : BaseTest() {
 
@@ -128,66 +125,5 @@ class RPACheckerTest : BaseTest() {
             address = "5A:16:2B:91:D1",
             irk = irkHex.fromHex(),
         ).shouldBeNull()
-    }
-
-    @Test
-    fun `the failure log carries neither the identity key nor the full address`() {
-        val malformedIrk = "79-04-65-1E-E2-CC-D9-26-F2-6E-20-EE-3E-CC-DE".fromHex()
-        val captured = mutableListOf<Pair<Logging.Priority, String>>()
-        val capturingLogger = object : Logging.Logger {
-            override fun log(
-                priority: Logging.Priority,
-                tag: String,
-                message: String,
-                metaData: Map<String, Any>?,
-            ) {
-                captured.add(priority to message)
-            }
-        }
-
-        Logging.clearAll()
-        Logging.install(capturingLogger)
-        try {
-            RPAChecker().verify(address = resolvingAddress, irk = malformedIrk) shouldBe false
-        } finally {
-            Logging.clearAll()
-            Logging.install(JUnitLogger())
-        }
-
-        captured.any { (priority, message) ->
-            priority == Logging.Priority.ERROR && message.contains("Failed to resolve RPA")
-        } shouldBe true
-
-        val keyHex = malformedIrk.toHex(separator = "")
-        captured.any { (_, message) -> message.contains(keyHex, ignoreCase = true) } shouldBe false
-        captured.any { (_, message) -> message.contains(resolvingAddress) } shouldBe false
-    }
-
-    @Test
-    fun `a malformed address is logged as a warning`() {
-        val captured = mutableListOf<Pair<Logging.Priority, String>>()
-        val capturingLogger = object : Logging.Logger {
-            override fun log(
-                priority: Logging.Priority,
-                tag: String,
-                message: String,
-                metaData: Map<String, Any>?,
-            ) {
-                captured.add(priority to message)
-            }
-        }
-
-        Logging.clearAll()
-        Logging.install(capturingLogger)
-        try {
-            RPAChecker().verify(address = "123", irk = irkHex.fromHex()) shouldBe false
-        } finally {
-            Logging.clearAll()
-            Logging.install(JUnitLogger())
-        }
-
-        captured.any { (priority, message) ->
-            priority == Logging.Priority.WARN && message.contains("malformed")
-        } shouldBe true
     }
 }

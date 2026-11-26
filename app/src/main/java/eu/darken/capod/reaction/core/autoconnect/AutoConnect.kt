@@ -3,10 +3,7 @@ package eu.darken.capod.reaction.core.autoconnect
 import eu.darken.capod.common.bluetooth.BluetoothManager2
 import eu.darken.capod.common.bluetooth.NudgeAvailability
 import eu.darken.capod.common.bluetooth.NudgeCapabilityStore
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.main.core.GeneralSettings
 import eu.darken.capod.monitor.core.DeviceMonitor
@@ -51,21 +48,17 @@ class AutoConnect @Inject constructor(
             }
         }
         .map { (connectedDevices, mainDevice) ->
-            log(TAG, VERBOSE) { "mainPodDevice is $mainDevice" }
 
             val mainDeviceAddr = mainDevice.address
             if (mainDeviceAddr.isNullOrEmpty()) {
-                log(TAG, WARN) { "mainDeviceAddress is null" }
                 return@map
             }
 
             val bondedDevice = bluetoothManager.bondedDevices().first().firstOrNull { it.address == mainDeviceAddr }
 
             if (bondedDevice == null) {
-                log(TAG, WARN) { "No bonded device matches $mainDeviceAddr" }
                 return@map
             } else {
-                log(TAG, VERBOSE) { "Found target device: $bondedDevice" }
             }
 
             val isAlreadyConnected = connectedDevices.any {
@@ -73,13 +66,11 @@ class AutoConnect @Inject constructor(
             }
 
             if (isAlreadyConnected) {
-                log(TAG) { "We are already connected to the target device: $bondedDevice" }
                 return@map
             }
 
             val reactions = mainDevice.reactions
             val condition = reactions.autoConnectCondition
-            log(TAG) { "Checking condition $condition" }
 
             val lidState = mainDevice.caseLidState
             val isBeingWorn = mainDevice.isBeingWorn ?: false
@@ -99,17 +90,14 @@ class AutoConnect @Inject constructor(
             )
 
             if (!decision.shouldConnect) {
-                log(TAG) { "Auto connect condition ($condition) is not fullfilled: ${decision.reason}" }
                 return@map
             }
 
             if (nudgeCapabilityStore.availability.value == NudgeAvailability.BROKEN) {
-                log(TAG, WARN) { "nudgeConnection is known broken on this device, skipping" }
                 return@map
             }
 
             val result = bluetoothManager.nudgeConnection(bondedDevice)
-            log(TAG) { "nudgeConnection($bondedDevice) returned $result" }
             nudgeCapabilityStore.record(result)
         }
         .setupCommonEventHandlers(TAG) { "monitor" }

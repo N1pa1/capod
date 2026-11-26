@@ -3,9 +3,7 @@ package eu.darken.capod.monitor.core.aap
 import android.view.KeyEvent
 import eu.darken.capod.common.MediaControl
 import eu.darken.capod.common.VoiceAssistantLauncher
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.pods.core.apple.aap.AapConnectionManager
 import eu.darken.capod.pods.core.apple.aap.protocol.AapCommand
@@ -32,7 +30,6 @@ class StemPressReaction @Inject constructor(
     fun monitor(): Flow<Unit> = aapManager.stemPressEvents
         .onEach { (address, event) ->
             val action = resolveAction(address, event)
-            log(TAG) { "Stem ${event.bud} ${event.pressType} @ $address -> $action" }
             executeAction(address, action)
         }
         .map { }
@@ -111,7 +108,6 @@ class StemPressReaction @Inject constructor(
         try {
             aapManager.sendCommand(address, AapCommand.SetAncMode(mode))
         } catch (e: Exception) {
-            log(TAG, WARN) { "SetAncMode($mode) failed for $address: $e" }
         }
     }
 

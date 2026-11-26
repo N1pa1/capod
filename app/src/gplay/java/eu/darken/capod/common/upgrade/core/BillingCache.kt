@@ -12,10 +12,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.darken.capod.common.datastore.basicReader
 import eu.darken.capod.common.datastore.basicWriter
 import eu.darken.capod.common.datastore.createValue
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -82,7 +79,6 @@ class BillingCache internal constructor(
     // debug-log header exists to make.
     suspend fun snapshot(): Snapshot {
         val prefs = withTimeoutOrNull(cacheTimeoutMs) { dataStore.data.first() } ?: run {
-            log(TAG, WARN) { "snapshot() timed out after ${cacheTimeoutMs}ms" }
             throw IOException("BillingCache snapshot timed out after ${cacheTimeoutMs}ms")
         }
         return Snapshot(
@@ -111,13 +107,12 @@ class BillingCache internal constructor(
                     val episodeStart = prefs[proUnconfirmedSinceKey] ?: 0L
                     if (episodeStart in 1..at) prefs[proUnconfirmedSinceKey] = 0L
                 }
-            } ?: log(TAG, WARN) { "stampLastProState($skuId, $at) timed out after ${cacheTimeoutMs}ms, write skipped" }
+            } ?: Unit
         } catch (e: CancellationException) {
             // Caught before the general case on purpose: our caller going away is not a write
             // failure, and swallowing it would break their structured concurrency.
             throw e
         } catch (e: Exception) {
-            log(TAG, WARN) { "stampLastProState($skuId, $at) failed, write skipped: ${e.asLog()}" }
         }
     }
 

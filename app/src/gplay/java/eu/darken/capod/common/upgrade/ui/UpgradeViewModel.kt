@@ -6,11 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import eu.darken.capod.common.BuildConfigWrap
 import eu.darken.capod.common.WebpageTool
 import eu.darken.capod.common.coroutine.DispatcherProvider
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.SingleEventFlow
 import eu.darken.capod.common.flow.combine
 import eu.darken.capod.common.navigation.Nav
@@ -135,7 +131,6 @@ class UpgradeViewModel @Inject constructor(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        log(TAG, WARN) { "querySkuDetails($sku) failed: ${e.asLog()}" }
         Result.failure(e)
     }
 
@@ -251,7 +246,6 @@ class UpgradeViewModel @Inject constructor(
             // Diagnosability: distinguishes "Play withheld the trial offer" from "offer matching
             // failed" when users report a missing trial (see the no-trial offer body fallback).
             sub?.firstOrNull()?.details?.subscriptionOfferDetails?.let { offers ->
-                log(TAG) { "Subscription offers from Play: ${offers.map { "${it.basePlanId}/${it.offerId}" }}" }
             }
         }
 
@@ -280,7 +274,6 @@ class UpgradeViewModel @Inject constructor(
     // Re-runs the SKU queries after a full "Play unavailable" episode — without this, the Lazily
     // cached failure bricked the screen for the whole ViewModel lifetime.
     fun retrySkuQuery() {
-        log(TAG) { "retrySkuQuery()" }
         retryTrigger.update { it + 1 }
     }
 
@@ -288,7 +281,6 @@ class UpgradeViewModel @Inject constructor(
     // otherwise leave the retry card up until it's tapped by hand. Only re-queries from the
     // unavailable state — a loaded or still-loading screen has nothing to retry.
     fun onResume() {
-        log(TAG) { "onResume()" }
         if (state.value is GplayUpgradeUiState.Unavailable) retrySkuQuery()
     }
 
@@ -297,11 +289,9 @@ class UpgradeViewModel @Inject constructor(
     // instance — the repo CAS remains the authoritative gate, this only avoids the pointless tap).
     private fun acquireOp(op: BusyOp): Boolean {
         upgradeRepo.purchaseLaunchSku.value?.let {
-            log(TAG) { "$op ignored, a billing launch for $it is already in flight" }
             return false
         }
         if (!activeOp.compareAndSet(expect = null, update = op)) {
-            log(TAG) { "$op ignored, ${activeOp.value} is already in progress" }
             return false
         }
         return true
@@ -324,19 +314,16 @@ class UpgradeViewModel @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            log(TAG, WARN) { "Purchase verification errored: ${e.asLog()}" }
             errorEvents.tryEmit(e)
             return PurchaseGate.Blocked
         }
         if (info == null) {
-            log(TAG, WARN) { "Purchase verification timed out" }
             events.tryEmit(UpgradeEvents.PurchaseCheckFailed)
             return PurchaseGate.Blocked
         }
         if (info.pendingSkus.isNotEmpty()) {
             // Play rejects a purchase while it is still processing a payment for this account, and
             // the alternative product would charge twice for the same features.
-            log(TAG, INFO) { "Purchase blocked: a payment is still pending" }
             events.tryEmit(UpgradeEvents.PurchasePending)
             return PurchaseGate.Blocked
         }
@@ -354,7 +341,6 @@ class UpgradeViewModel @Inject constructor(
     }
 
     fun onGoIap(activity: Activity) {
-        log(TAG) { "onGoIap($activity)" }
         launch {
             // Single-flight: repeated taps must not stack verifications or billing launches.
             if (!acquireOp(BusyOp.IAP)) return@launch
@@ -367,7 +353,6 @@ class UpgradeViewModel @Inject constructor(
                 // a renewing subscription with an unknown or legacy product ID must block the
                 // one-time purchase too, or the user pays for Pro twice.
                 if (gate.info.hasAutoRenewingSubscription) {
-                    log(TAG, INFO) { "IAP purchase blocked: subscription is still set to renew" }
                     events.tryEmit(UpgradeEvents.SubscriptionStillRenewing)
                     return@launch
                 }
@@ -386,12 +371,10 @@ class UpgradeViewModel @Inject constructor(
     }
 
     fun onGoSubscription(activity: Activity) {
-        log(TAG) { "onGoSubscription($activity)" }
         startSubPurchase(activity, OurSku.Sub.PRO_UPGRADE.BASE_OFFER)
     }
 
     fun onGoSubscriptionTrial(activity: Activity) {
-        log(TAG) { "onGoSubscriptionTrial($activity)" }
         startSubPurchase(activity, OurSku.Sub.PRO_UPGRADE.TRIAL_OFFER)
     }
 
@@ -411,7 +394,6 @@ class UpgradeViewModel @Inject constructor(
                 // upgrades, not isPro: grace users (mapped upgrades empty) may legitimately
                 // re-purchase.
                 if (gate.info.upgrades.isNotEmpty()) {
-                    log(TAG, INFO) { "Subscription purchase blocked: fresh check found an owned upgrade" }
                     events.tryEmit(UpgradeEvents.RestoreSucceeded)
                     return@launch
                 }
@@ -421,7 +403,6 @@ class UpgradeViewModel @Inject constructor(
                 // for the same features is the same double-billing. Reuses the existing
                 // manage-subscription dialog.
                 if (gate.info.hasAutoRenewingSubscription) {
-                    log(TAG, INFO) { "Subscription purchase blocked: another subscription is still set to renew" }
                     events.tryEmit(UpgradeEvents.SubscriptionStillRenewing)
                     return@launch
                 }
@@ -441,12 +422,10 @@ class UpgradeViewModel @Inject constructor(
     }
 
     fun onManageSubscription() {
-        log(TAG) { "onManageSubscription()" }
         webpageTool.open(PLAY_SUBSCRIPTION_SITE)
     }
 
     fun onContactSupport() {
-        log(TAG) { "onContactSupport()" }
         // The guided support form, not a bare mailto: it attaches version and Pro context, which
         // is exactly what purchase troubleshooting needs.
         navTo(Nav.Settings.ContactSupport)
@@ -457,7 +436,6 @@ class UpgradeViewModel @Inject constructor(
         // RESTORE_TIMEOUT_MS) must not stack concurrent restores and duplicate result dialogs —
         // and a restore must not run alongside a purchase either.
         if (!acquireOp(BusyOp.RESTORE)) return@launch
-        log(TAG) { "restorePurchase()" }
 
         try {
             // Minimum visible duration, not a fixed add-on: the pad runs CONCURRENTLY with the
@@ -477,7 +455,6 @@ class UpgradeViewModel @Inject constructor(
                     // well have started. All we know is the check didn't finish -- not that Play
                     // said no. Reporting this as a completed check would send an owner chasing the
                     // multi-account explanation for what is really a slow or unreachable Play.
-                    log(TAG, WARN) { "Restore purchase timed out" }
                     events.tryEmit(UpgradeEvents.RestoreInconclusive)
                 }
 
@@ -485,12 +462,10 @@ class UpgradeViewModel @Inject constructor(
                     // Play errored and grace kept Pro alive. Same non-answer as a timeout, and the
                     // user is by definition a recent owner -- the last person to tell that we
                     // checked and found nothing.
-                    log(TAG, WARN) { "Restore purchase inconclusive: ${restored.cause.asLog()}" }
                     events.tryEmit(UpgradeEvents.RestoreInconclusive)
                 }
 
                 restored.info.upgrades.isNotEmpty() -> {
-                    log(TAG, INFO) { "Restored purchase :))" }
                     // Explicit feedback: on the ownership screen a successful restore changes
                     // nothing visible (the user already is Pro), so silence reads as "broken".
                     events.tryEmit(UpgradeEvents.RestoreSucceeded)
@@ -500,7 +475,6 @@ class UpgradeViewModel @Inject constructor(
                     // Play answered and found the purchase — it just hasn't been paid for yet.
                     // RestoreFailed would send this user chasing account and support advice for
                     // something that resolves itself.
-                    log(TAG, INFO) { "Restore found a purchase with a pending payment" }
                     events.tryEmit(UpgradeEvents.PurchasePending)
                 }
 
@@ -508,7 +482,6 @@ class UpgradeViewModel @Inject constructor(
                     // Play answered and had nothing. Includes a grace-only result from a successful
                     // EMPTY query: Pro may still be active, but the check really did complete, so
                     // troubleshooting and escalation are warranted.
-                    log(TAG, WARN) { "Restore purchase found no purchases (isPro=${restored.info.isPro})" }
                     events.tryEmit(UpgradeEvents.RestoreFailed)
                 }
             }
@@ -517,7 +490,6 @@ class UpgradeViewModel @Inject constructor(
         } catch (e: Exception) {
             // Play/billing error (e.g. service unavailable): surface the proper error dialog instead
             // of the generic "restore failed" message, so the user can tell the two cases apart.
-            log(TAG, WARN) { "Restore purchase errored: ${e.asLog()}" }
             errorEvents.tryEmit(e)
         } finally {
             // Reset only after result handling, so the single-flight guard covers the whole action.
