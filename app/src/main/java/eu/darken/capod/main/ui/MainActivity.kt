@@ -22,8 +22,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.SingleEventFlow
 import eu.darken.capod.common.navigation.LocalNavigationController
 import eu.darken.capod.common.navigation.Nav
@@ -67,7 +66,6 @@ class MainActivity : Activity2() {
                     .filter { it.isPro }
                     .take(1)
                     .collect {
-                        log(TAG) { "Upgrade completed, finishing with RESULT_OK" }
                         setResult(RESULT_OK)
                         finish()
                     }
@@ -114,7 +112,6 @@ class MainActivity : Activity2() {
                         entryProvider = entryProvider {
                             navigationEntries.forEach { entry ->
                                 entry.apply {
-                                    log(TAG) { "Set up navigation entry: $this" }
                                     setup()
                                 }
                             }
@@ -134,7 +131,6 @@ class MainActivity : Activity2() {
         // management page — returning to the app resumes this activity). refresh() is bounded and
         // swallows its own failures.
         lifecycleScope.launch {
-            log(TAG) { "onResume(): refreshing upgrade info" }
             upgradeRepo.refresh()
         }
     }

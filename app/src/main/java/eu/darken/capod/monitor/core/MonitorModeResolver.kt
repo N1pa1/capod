@@ -2,9 +2,7 @@ package eu.darken.capod.monitor.core
 
 import eu.darken.capod.common.bluetooth.NudgeAvailability
 import eu.darken.capod.common.bluetooth.NudgeCapabilityStore
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.main.core.MonitorMode
 import eu.darken.capod.profiles.core.DeviceProfile
 import eu.darken.capod.profiles.core.DeviceProfilesRepo
@@ -36,7 +34,7 @@ class MonitorModeResolver @Inject constructor(
             ?: MonitorMode.MANUAL
     }
         .distinctUntilChanged()
-        .onEach { log(TAG, VERBOSE) { "effectiveMode = $it" } }
+        .onEach { Unit }
 
     private fun DeviceProfile.requiredMode(nudge: NudgeAvailability): MonitorMode = when {
         // Match AutoConnect.kt's isNullOrEmpty check — a blank/legacy "" address is no address.

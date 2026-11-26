@@ -16,11 +16,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import eu.darken.capod.common.debug.logging.Logging.Priority.ERROR
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.upgrade.UpgradeRepo
 import eu.darken.capod.common.upgrade.isPro
 import eu.darken.capod.monitor.core.DeviceMonitor
@@ -55,13 +51,11 @@ class BatteryGlanceWidget : GlanceAppWidget() {
         try {
             ep = EntryPointAccessors.fromApplication(context, WidgetEntryPoint::class.java)
             appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-            log(TAG, VERBOSE) { "provideGlance(appWidgetId=$appWidgetId)" }
             ep.widgetSettings().migrateLegacyConfigIfNeeded(
                 appWidgetId,
                 AppWidgetManager.getInstance(context).getAppWidgetOptions(appWidgetId),
             )
         } catch (e: Exception) {
-            log(TAG, ERROR) { "provideGlance setup failed: ${e.asLog()}" }
             provideContent {
                 val layout = BatteryLayout.forCells(getCellsForSize(LocalSize.current.width.value.toInt()))
                 GlanceWidgetContent(
@@ -87,17 +81,17 @@ class BatteryGlanceWidget : GlanceAppWidget() {
             // for every update(). Observe a widget-key-deduped device flow so visible state
             // changes update active sessions without recomposing on every BLE advertisement.
             val config = runCatching { ep.widgetSettings().getWidgetConfig(appWidgetId) }
-                .onFailure { e -> log(TAG, ERROR) { "getWidgetConfig failed: ${e.asLog()}" } }
+                .onFailure { e -> Unit }
                 .getOrNull()
 
             val state = if (config != null) {
                 val isPro = runCatching { runBlocking { ep.upgradeRepo().isPro() } }
-                    .onFailure { e -> log(TAG, ERROR) { "isPro failed: ${e.asLog()}" } }
+                    .onFailure { e -> Unit }
                     .getOrDefault(false)
                 val initialDevice = remember(config.profileId) {
                     config.profileId?.let { pid ->
                         runCatching { runBlocking { ep.deviceMonitor().getDeviceForProfile(pid) } }
-                            .onFailure { e -> log(TAG, ERROR) { "initial device lookup failed: ${e.asLog()}" } }
+                            .onFailure { e -> Unit }
                             .getOrNull()
                     }
                 }
@@ -116,11 +110,10 @@ class BatteryGlanceWidget : GlanceAppWidget() {
                     runCatching {
                         runBlocking { ep.deviceProfilesRepo().profiles.first().firstOrNull { it.id == pid }?.label }
                     }
-                        .onFailure { e -> log(TAG, ERROR) { "profile label lookup failed: ${e.asLog()}" } }
+                        .onFailure { e -> Unit }
                         .getOrNull()
                 }
 
-                log(TAG, VERBOSE) { "render(appWidgetId=$appWidgetId, deviceKey=${device?.toWidgetKey()})" }
 
                 WidgetRenderStateMapper.map(
                     context = context,

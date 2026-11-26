@@ -1,7 +1,7 @@
 package eu.darken.capod.reaction.core
 
 import dagger.Reusable
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.reaction.core.autoconnect.AutoConnect
 import eu.darken.capod.reaction.core.playpause.PlayPause

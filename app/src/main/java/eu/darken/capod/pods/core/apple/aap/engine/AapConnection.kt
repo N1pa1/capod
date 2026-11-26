@@ -5,9 +5,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
 import eu.darken.capod.common.TimeSource
 import eu.darken.capod.common.bluetooth.l2cap.L2capSocketFactory
-import eu.darken.capod.common.debug.logging.Logging
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.pods.core.apple.aap.AapPodState
 import eu.darken.capod.pods.core.apple.aap.protocol.AapCommand
 import eu.darken.capod.pods.core.apple.aap.protocol.AapDeviceProfile
@@ -85,7 +83,6 @@ internal class AapConnection(
             val sock = socketFactory.createSocket(device, PSM)
             sock.connectCancellable()
             socket = sock
-            log(TAG, Logging.Priority.INFO) { "Connected to ${device.address}" }
 
             engine.onHandshakeSent()
 
@@ -93,25 +90,21 @@ internal class AapConnection(
             val handshake = profile.encodeHandshake()
             sock.outputStream.write(handshake)
             sock.outputStream.flush()
-            log(TAG) { "Handshake sent" }
 
             // Send notification enable packets — tells device to push battery/settings updates
             for (packet in profile.encodeNotificationEnable()) {
                 sock.outputStream.write(packet)
                 sock.outputStream.flush()
             }
-            log(TAG) { "Notification enable sent" }
 
             // Send InitExt — enables advanced features on H2+ devices, ignored by older models
             sock.outputStream.write(profile.encodeInitExt())
             sock.outputStream.flush()
-            log(TAG) { "InitExt sent" }
 
             // Request private keys (IRK + ENC) for BLE encrypted battery
             profile.encodePrivateKeyRequest()?.let { keyReq ->
                 sock.outputStream.write(keyReq)
                 sock.outputStream.flush()
-                log(TAG) { "Private key request sent" }
             }
 
             // Launch read loop in the provided scope — connect() returns immediately
@@ -131,14 +124,10 @@ internal class AapConnection(
                 // Re-check after the timeout: READY may have landed in the boundary race between
                 // withTimeoutOrNull cancelling and us getting here — don't tear down a live session.
                 if (settled == null && state.value.connectionState != AapPodState.ConnectionState.READY) {
-                    log(TAG, Logging.Priority.WARN) {
-                        "Handshake timed out after $handshakeTimeout for ${device.address} — disconnecting"
-                    }
                     disconnect()
                 }
             }
         } catch (e: Exception) {
-            log(TAG, Logging.Priority.ERROR) { "Connection failed: $e" }
             cleanupSocket()
             engine.reset()
             throw e
@@ -149,7 +138,6 @@ internal class AapConnection(
         // Idempotent: the handshake watchdog and the manager's DISCONNECTED observer can both reach
         // here for the same dying session. Run the teardown exactly once.
         if (!disconnected.compareAndSet(false, true)) return@withContext
-        log(TAG, Logging.Priority.INFO) { "Disconnecting" }
         readerJob?.cancel()
         readerJob = null
         engine.reset()
@@ -169,7 +157,6 @@ internal class AapConnection(
                 sock.outputStream.write(bytes)
                 sock.outputStream.flush()
                 val hex = bytes.joinToString(" ") { "%02X".format(it) }
-                log(TAG, Logging.Priority.VERBOSE) { "SEND cmd=$command len=${bytes.size} raw=$hex" }
             }
         }
     }
@@ -181,7 +168,6 @@ internal class AapConnection(
             while (isActive) {
                 val len = sock.inputStream.read(buf)
                 if (len == -1) {
-                    log(TAG) { "Stream closed by remote" }
                     break
                 }
 
@@ -196,29 +182,16 @@ internal class AapConnection(
                         if (packet.status == 0) dispatchCaseInfoProbe()
                     }
                     is AapPacket.Disconnect -> {
-                        log(TAG, Logging.Priority.INFO) {
-                            "Disconnect received: service=0x${"%04X".format(packet.service)} status=0x${"%04X".format(packet.status)}"
-                        }
                     }
                     is AapPacket.DisconnectResponse -> {
-                        log(TAG) { "DisconnectResponse received: service=0x${"%04X".format(packet.service)}" }
                     }
                     is AapPacket.Connect -> {
-                        // Unexpected — we're the source, not the peer. Log and ignore.
-                        log(TAG, Logging.Priority.WARN) {
-                            "Unexpected Connect packet from peer: service=0x${"%04X".format(packet.service)}"
-                        }
+                        // Unexpected — we're the source, not the peer.
                     }
-                    is AapPacket.Unknown -> {
-                        val hex = packet.raw.joinToString(" ") { "%02X".format(it) }
-                        log(TAG, Logging.Priority.INFO) {
-                            "Unknown AAP packet type=0x${"%04X".format(packet.packetType)} len=${packet.raw.size} raw=$hex"
-                        }
-                    }
+                    is AapPacket.Unknown -> Unit
                 }
             }
         } catch (e: IOException) {
-            if (isActive) log(TAG, Logging.Priority.ERROR) { "Read error: $e" }
         } finally {
             engine.reset()
             cleanupSocket()
@@ -240,13 +213,11 @@ internal class AapConnection(
                     sock.outputStream.write(bytes)
                     sock.outputStream.flush()
                     val hex = bytes.joinToString(" ") { "%02X".format(it) }
-                    log(TAG, Logging.Priority.VERBOSE) { "SEND CaseInfoProbe len=${bytes.size} raw=$hex" }
                 }
             }
         } catch (e: Exception) {
             // Non-critical: the probe is fire-and-forget; a send failure just means
             // we don't get Case Info this session. No retry, no state change.
-            log(TAG, Logging.Priority.WARN) { "CaseInfoProbe send failed: $e" }
         }
     }
 

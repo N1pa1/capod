@@ -2,12 +2,7 @@ package eu.darken.capod.reaction.core.playpause
 
 import eu.darken.capod.common.MediaControl
 import eu.darken.capod.common.bluetooth.BluetoothManager2
-import eu.darken.capod.common.debug.logging.Logging.Priority.DEBUG
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.common.flow.withPrevious
 import eu.darken.capod.monitor.core.DeviceMonitor
@@ -59,10 +54,8 @@ class PlayPause @Inject constructor(
                     pendingPauseDebounce = null
                     hasLastMonitorKey = false
                     lastMonitorKey = null
-                    log(TAG) { "No known devices connected." }
                     emptyFlow()
                 } else {
-                    log(TAG) { "Known devices connected: $connected" }
                     deviceMonitor.primaryDevice()
                 }
             }
@@ -80,7 +73,6 @@ class PlayPause @Inject constructor(
                 shouldEmit
             }
             .onEach { device ->
-                log(TAG, VERBOSE) { "Post-monitor-filter: profileId=${device?.profileId}" }
             }
             .withPrevious()
             .filter { (previous, current) ->
@@ -89,26 +81,18 @@ class PlayPause @Inject constructor(
                 // Only profiled devices reach this point (outer gate requires profile.autoPlay/autoPause).
                 val match = previous.profileId != null && previous.profileId == current.profileId
                 if (!match) {
-                    log(TAG, WARN) { "Main device switched, skipping reaction." }
                     if (pendingPauseDebounce != null) {
-                        log(TAG, DEBUG) { "Pause debounce reset: profile change" }
                         pendingPauseDebounce = null
                     }
                 }
                 match
             }
             .onEach { (previous, current) ->
-                log(TAG, VERBOSE) {
-                    "Checking: prev(left=${previous?.isLeftInEar}, right=${previous?.isRightInEar}, worn=${previous?.isBeingWorn}) " +
-                        "-> cur(left=${current?.isLeftInEar}, right=${current?.isRightInEar}, worn=${current?.isBeingWorn})"
-                }
 
                 val reactions = current?.reactions
                 if (reactions == null) {
-                    log(TAG, VERBOSE) { "No reactions on current device, skipping reaction" }
                     pendingPlayConfirmation = null
                     if (pendingPauseDebounce != null) {
-                        log(TAG, DEBUG) { "Pause debounce reset: no reactions on device" }
                         pendingPauseDebounce = null
                     }
                     return@onEach
@@ -121,10 +105,8 @@ class PlayPause @Inject constructor(
                 // fake "not-worn -> worn" transition the moment live BLE arrives — firing
                 // an unwanted autoPlay on app start while the user is wearing the pods.
                 if (previous?.earDetectionSource() == EarDetectionSource.NO_LIVE_BLE) {
-                    log(TAG, VERBOSE) { "Previous emission has no live evidence; skipping reaction." }
                     pendingPlayConfirmation = null
                     if (pendingPauseDebounce != null) {
-                        log(TAG, DEBUG) { "Pause debounce reset: previous emission lacked live evidence" }
                         pendingPauseDebounce = null
                     }
                     return@onEach
@@ -143,25 +125,17 @@ class PlayPause @Inject constructor(
                         // by role swap). Fall back to aggregate AAP state in that case.
                         prevState = previous.toEarDetectionState()
                         currState = current.toEarDetectionState()
-                        log(TAG, VERBOSE) {
-                            "Dual-pod device: left=${current.isLeftInEar}, right=${current.isRightInEar}, " +
-                                "worn=${current.isBeingWorn}, either=${current.isEitherPodInEar}, " +
-                                "aapEar=${current.aap?.aapEarDetection != null}, state=$currState"
-                        }
                     }
 
                     previous.hasEarDetection && current.hasEarDetection -> {
                         // Single pod devices (AirPods Max, etc.)
-                        log(TAG, VERBOSE) { "Single-pod device: worn=${current.isBeingWorn}" }
                         prevState = EarDetectionState.fromSinglePod(worn = previous.isBeingWorn ?: false)
                         currState = EarDetectionState.fromSinglePod(worn = current.isBeingWorn ?: false)
                     }
 
                     else -> {
-                        log(TAG, VERBOSE) { "Device doesn't support ear detection: $current" }
                         pendingPlayConfirmation = null
                         if (pendingPauseDebounce != null) {
-                            log(TAG, DEBUG) { "Pause debounce reset: device lost ear detection" }
                             pendingPauseDebounce = null
                         }
                         return@onEach
@@ -211,10 +185,8 @@ class PlayPause @Inject constructor(
                 pendingPlayConfirmation = confirmation.pending
 
                 if (confirmation.stagedConfirmation) {
-                    log(TAG, VERBOSE) { "Staging BLE-only autoplay confirmation for ${current.profileId}" }
                 }
                 if (confirmation.confirmedPendingPlay) {
-                    log(TAG, VERBOSE) { "BLE-only autoplay confirmed by a follow-up state update" }
                 }
 
                 val debounceResult = applyPauseDebounce(
@@ -230,57 +202,31 @@ class PlayPause @Inject constructor(
                 pendingPauseDebounce = debounceResult.pending
 
                 when (debounceResult.event) {
-                    PauseDebounceEvent.STARTED -> log(TAG, DEBUG) {
-                        "Pause debounce started: source=$source, initialPodCount=${debounceResult.pending?.initialPodCount}, " +
-                            "remaining=${debounceResult.pending?.confirmationsRemaining}"
-                    }
-                    PauseDebounceEvent.ADVANCED -> log(TAG, DEBUG) {
-                        "Pause debounce advanced: remaining=${debounceResult.pending?.confirmationsRemaining}, " +
-                            "currentPodCount=${currState.podCount}"
-                    }
-                    PauseDebounceEvent.RESET -> log(TAG, DEBUG) {
-                        "Pause debounce reset: source=$source, currentPodCount=${currState.podCount}, " +
-                            "rawShouldPlay=${confirmation.decision.shouldPlay}"
-                    }
-                    PauseDebounceEvent.COMMITTED -> log(TAG, DEBUG) {
-                        "Pause debounce committed: source=$source, ${debounceResult.decision.reason}"
-                    }
+                    PauseDebounceEvent.STARTED -> Unit
+                    PauseDebounceEvent.ADVANCED -> Unit
+                    PauseDebounceEvent.RESET -> Unit
+                    PauseDebounceEvent.COMMITTED -> Unit
                     PauseDebounceEvent.NONE -> {}
                 }
 
                 val decision = debounceResult.decision
                 if (decision.usedRecentCapPauseOverride) {
-                    log(TAG, VERBOSE) {
-                        "Resume override: recent CAP pause window is active, allowing play despite playing=true"
-                    }
                 }
-                log(TAG, VERBOSE) { "Decision: ${decision.reason}" }
 
                 // Execute the decision
                 when {
                     decision.shouldPlay && reactions.autoPlay -> {
-                        log(TAG) { "autoPlay is triggered, sendPlay() - ${decision.reason}" }
                         mediaControl.sendPlay()
                     }
 
                     decision.shouldPlay && !reactions.autoPlay -> {
-                        log(TAG, VERBOSE) { "autoPlay is disabled" }
                     }
 
                     decision.shouldPause && reactions.autoPause -> {
                         val pauseSent = mediaControl.sendPause(rememberForResume = true)
-                        log(TAG, INFO) {
-                            "autoPause triggered: source=$source, " +
-                                "wasWorn=${prevState.bothInEar}, isWorn=${currState.bothInEar}, " +
-                                "podCount=${prevState.podCount}->${currState.podCount}, " +
-                                "aapEar=${current.aap?.aapEarDetection != null}, " +
-                                "aapConn=${current.aap?.connectionState}, " +
-                                "pauseSent=$pauseSent, reason=${decision.reason}"
-                        }
                     }
 
                     decision.shouldPause && !reactions.autoPause -> {
-                        log(TAG, VERBOSE) { "autoPause is disabled" }
                     }
                 }
             }
@@ -736,7 +682,7 @@ class PlayPause @Inject constructor(
         val reboundTolerated: Boolean = false,
     )
 
-    /** Discrete event produced by [applyPauseDebounce] for diagnostic logging. */
+    /** Discrete event produced by [applyPauseDebounce]. */
     enum class PauseDebounceEvent { NONE, STARTED, ADVANCED, RESET, COMMITTED }
 
     data class PauseDebounceResult(

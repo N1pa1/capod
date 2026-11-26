@@ -130,7 +130,7 @@ private fun SettingsInfoBoxWarningWithActionPreview() = PreviewWrapper {
 private fun SettingsInfoBoxWarningWithTitlePreview() = PreviewWrapper {
     SettingsInfoBox(
         title = "Experimental feature",
-        text = "This feature hasn't been tested on all AirPods devices yet. If something isn't working correctly, please open an issue on GitHub with a debug log.",
+        text = "This feature hasn't been tested on all AirPods devices yet. If something isn't working correctly, please open an issue on GitHub.",
         type = InfoBoxType.WARNING,
         action = {
             TextButton(onClick = {}) {

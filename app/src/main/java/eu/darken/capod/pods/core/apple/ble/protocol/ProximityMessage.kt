@@ -3,10 +3,7 @@ package eu.darken.capod.pods.core.apple.ble.protocol
 import android.R.id.message
 import android.annotation.SuppressLint
 import dagger.Reusable
-import eu.darken.capod.common.debug.logging.Logging
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import okio.ByteString.Companion.toByteString
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
@@ -34,17 +31,9 @@ data class ProximityMessage(
                 }
                 cipher.doFinal(data.copyOfRange(data.size - 16, data.size))
             } catch (e: Exception) {
-                log(
-                    TAG,
-                    Logging.Priority.ERROR
-                ) { "Failed to decrypt $message\n${e.asLog()}" }
                 null
             }
 
-            log(
-                TAG,
-                Logging.Priority.VERBOSE
-            ) { "Decrypted $message to ${decryptedData?.toByteString()}" }
 
             if (decryptedData == null || decryptedData.size != 16) return null
 

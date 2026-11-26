@@ -1,8 +1,6 @@
 package eu.darken.capod.monitor.core.aap
 
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.pods.core.apple.aap.AapConnectionManager
 import eu.darken.capod.pods.core.apple.aap.AapPodState
@@ -42,9 +40,7 @@ class StemConfigSender @Inject constructor(
             for ((address, mask) in commands) {
                 try {
                     aapManager.sendCommand(address, AapCommand.SetStemConfig(mask))
-                    log(TAG) { "Sent stem config 0x${"%02X".format(mask)} to $address" }
                 } catch (e: Exception) {
-                    log(TAG, WARN) { "StemConfig send failed for $address: $e" }
                 }
             }
         }

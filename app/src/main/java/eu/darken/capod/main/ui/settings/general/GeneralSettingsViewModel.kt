@@ -2,9 +2,7 @@ package eu.darken.capod.main.ui.settings.general
 
 import dagger.hilt.android.lifecycle.HiltViewModel
 import eu.darken.capod.common.coroutine.DispatcherProvider
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.navigation.Nav
 import eu.darken.capod.common.theming.ThemeColor
 import eu.darken.capod.common.theming.ThemeMode
@@ -83,37 +81,30 @@ class GeneralSettingsViewModel @Inject constructor(
     }.asLiveState()
 
     fun setShowConnectedNotification(enabled: Boolean) {
-        log(TAG, INFO) { "setShowConnectedNotification($enabled)" }
         generalSettings.useExtraMonitorNotification.valueBlocking = enabled
     }
 
     fun setKeepNotificationAfterDisconnect(enabled: Boolean) {
-        log(TAG, INFO) { "setKeepNotificationAfterDisconnect($enabled)" }
         generalSettings.keepConnectedNotificationAfterDisconnect.valueBlocking = enabled
     }
 
     fun setOffloadedFilteringDisabled(disabled: Boolean) {
-        log(TAG, INFO) { "setOffloadedFilteringDisabled($disabled)" }
         generalSettings.isOffloadedFilteringDisabled.valueBlocking = disabled
     }
 
     fun setOffloadedBatchingDisabled(disabled: Boolean) {
-        log(TAG, INFO) { "setOffloadedBatchingDisabled($disabled)" }
         generalSettings.isOffloadedBatchingDisabled.valueBlocking = disabled
     }
 
     fun setUseIndirectScanResultCallback(enabled: Boolean) {
-        log(TAG, INFO) { "setUseIndirectScanResultCallback($enabled)" }
         generalSettings.useIndirectScanResultCallback.valueBlocking = enabled
     }
 
     fun setHideUnmatchedDevices(enabled: Boolean) {
-        log(TAG, INFO) { "setHideUnmatchedDevices($enabled)" }
         generalSettings.hideUnmatchedDevices.valueBlocking = enabled
     }
 
     fun setThemeMode(mode: ThemeMode) = launch {
-        log(TAG, INFO) { "setThemeMode($mode)" }
         if (upgradeRepo.isProForUi()) {
             generalSettings.themeMode.valueBlocking = mode
         } else {
@@ -122,7 +113,6 @@ class GeneralSettingsViewModel @Inject constructor(
     }
 
     fun setThemeStyle(style: ThemeStyle) = launch {
-        log(TAG, INFO) { "setThemeStyle($style)" }
         if (upgradeRepo.isProForUi()) {
             generalSettings.themeStyle.valueBlocking = style
         } else {
@@ -131,7 +121,6 @@ class GeneralSettingsViewModel @Inject constructor(
     }
 
     fun setThemeColor(color: ThemeColor) = launch {
-        log(TAG, INFO) { "setThemeColor($color)" }
         if (upgradeRepo.isProForUi()) {
             generalSettings.themeColor.valueBlocking = color
         } else {
@@ -140,7 +129,6 @@ class GeneralSettingsViewModel @Inject constructor(
     }
 
     fun launchUpgrade() {
-        log(TAG, INFO) { "launchUpgrade()" }
         navTo(Nav.Main.Upgrade())
     }
 

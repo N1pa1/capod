@@ -1,10 +1,7 @@
 package eu.darken.capod.monitor.core.aap
 
 import eu.darken.capod.common.bluetooth.BluetoothManager2
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.monitor.core.ble.BlePodMonitor
 import eu.darken.capod.pods.core.apple.PodModel
@@ -87,7 +84,6 @@ class AapAutoConnect @Inject constructor(
 
         val currentState = aapManager.allStates.value[address]
         if (currentState != null && currentState.connectionState != AapPodState.ConnectionState.DISCONNECTED) {
-            log(TAG, VERBOSE) { "AAP already connected/connecting to $address" }
             return
         }
 
@@ -95,17 +91,13 @@ class AapAutoConnect @Inject constructor(
         // stalls). 0 on the first attempt so a healthy device connects without delay.
         val cooldown = cooldownFor(address)
         if (cooldown > 0) {
-            log(TAG) { "AAP initial connect cooldown ${cooldown}ms for $address (failures=${preReadyFailures[address]})" }
             delay(cooldown)
         }
 
-        log(TAG) { "AAP connecting to $address (${profile.label})" }
         try {
             aapManager.connect(address, bonded.internal!!, profile.model)
-            log(TAG) { "AAP connected to $address" }
             return
         } catch (e: Exception) {
-            log(TAG, WARN) { "AAP initial connect failed for $address: ${e.message}" }
 
             for ((attempt, delayMs) in RETRY_DELAYS.withIndex()) {
                 delay(delayMs)
@@ -113,24 +105,19 @@ class AapAutoConnect @Inject constructor(
                 // Bail out if classic BT disconnected — device left, clear the penalty
                 val currentConnected = bluetoothManager.connectedDevices.first().map { it.address }.toSet()
                 if (address !in currentConnected) {
-                    log(TAG) { "AAP initial retry: $address no longer classically connected, stopping" }
                     preReadyFailures.remove(address)
                     return
                 }
 
                 val retryState = aapManager.allStates.value[address]
                 if (retryState != null && retryState.connectionState != AapPodState.ConnectionState.DISCONNECTED) {
-                    log(TAG) { "AAP initial retry: $address already reconnected, stopping" }
                     return
                 }
 
                 try {
-                    log(TAG) { "AAP initial retry ${attempt + 1} for $address after ${delayMs}ms" }
                     aapManager.connect(address, bonded.internal!!, profile.model)
-                    log(TAG) { "AAP connected to $address on retry ${attempt + 1}" }
                     return
                 } catch (retryException: Exception) {
-                    log(TAG, WARN) { "AAP initial retry ${attempt + 1} failed for $address: ${retryException.message}" }
                 }
             }
 
@@ -160,7 +147,6 @@ class AapAutoConnect @Inject constructor(
         }
 
         if (!activeReconnects.add(address)) {
-            log(TAG, VERBOSE) { "AAP reconnect already in progress for $address, skipping" }
             return
         }
 
@@ -168,7 +154,6 @@ class AapAutoConnect @Inject constructor(
             // Escalating cooldown before the normal retry cadence when handshakes keep stalling.
             val cooldown = cooldownFor(address)
             if (cooldown > 0) {
-                log(TAG) { "AAP reconnect cooldown ${cooldown}ms for $address (failures=${preReadyFailures[address]})" }
                 delay(cooldown)
             }
 
@@ -179,7 +164,6 @@ class AapAutoConnect @Inject constructor(
                 val profile = profilesRepo.profiles.first()
                     .firstOrNull { it.address == address }
                 if (profile == null) {
-                    log(TAG) { "AAP reconnect: $address no longer profiled, stopping" }
                     preReadyFailures.remove(address)
                     return
                 }
@@ -188,7 +172,6 @@ class AapAutoConnect @Inject constructor(
                 val bonded = bluetoothManager.bondedDevices().first()
                     .firstOrNull { it.address == address }
                 if (bonded == null) {
-                    log(TAG) { "AAP reconnect: $address no longer bonded, stopping" }
                     preReadyFailures.remove(address)
                     return
                 }
@@ -196,7 +179,6 @@ class AapAutoConnect @Inject constructor(
                 // Check if still classically connected
                 val currentConnected = bluetoothManager.connectedDevices.first().map { it.address }.toSet()
                 if (address !in currentConnected) {
-                    log(TAG) { "AAP reconnect: $address no longer classically connected, stopping" }
                     preReadyFailures.remove(address)
                     return
                 }
@@ -204,7 +186,6 @@ class AapAutoConnect @Inject constructor(
                 // Check if still visible in BLE
                 val bleDevices = blePodMonitor.devices.first()
                 if (bleDevices.none { it.meta?.profile?.address == address }) {
-                    log(TAG) { "AAP reconnect: $address no longer visible in BLE, stopping" }
                     preReadyFailures.remove(address)
                     return
                 }
@@ -212,17 +193,13 @@ class AapAutoConnect @Inject constructor(
                 // Check if already reconnected (e.g., by initialConnect)
                 val currentState = aapManager.allStates.value[address]
                 if (currentState != null && currentState.connectionState != AapPodState.ConnectionState.DISCONNECTED) {
-                    log(TAG) { "AAP reconnect: $address already reconnected" }
                     return
                 }
 
                 try {
-                    log(TAG) { "AAP reconnect attempt ${attempt + 1} for $address in ${delayMs}ms" }
                     aapManager.connect(address, bonded.internal!!, profile.model)
-                    log(TAG) { "AAP reconnected to $address" }
                     return
                 } catch (e: Exception) {
-                    log(TAG, WARN) { "AAP reconnect attempt ${attempt + 1} failed for $address: ${e.message}" }
                 }
             }
 
@@ -257,28 +234,23 @@ class AapAutoConnect @Inject constructor(
                         ?: continue
 
                     if (profile.model == detectedModel) {
-                        log(TAG, VERBOSE) { "AAP model confirmed for $address: $detectedModel" }
                         continue
                     }
 
-                    log(TAG) { "AAP model mismatch for $address: profile=${profile.model}, detected=$detectedModel" }
 
                     // Allow key exchange (AapKeyPersister) to complete before disconnecting
                     delay(2.seconds)
 
                     aapManager.disconnect(address)
                     profilesRepo.updateProfile(profile.copy(model = detectedModel))
-                    log(TAG) { "AAP model corrected for $address: ${profile.model} -> $detectedModel" }
 
                     // Reconnect explicitly
                     val bonded = bluetoothManager.bondedDevices().first()
                         .firstOrNull { it.address == address }
                     if (bonded != null) {
                         aapManager.connect(address, bonded.internal!!, detectedModel)
-                        log(TAG) { "AAP reconnected $address with corrected model $detectedModel" }
                     }
                 } catch (e: Exception) {
-                    log(TAG, WARN) { "AAP model correction failed for $address: ${e.message}" }
                 }
             }
         }

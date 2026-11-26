@@ -1,10 +1,6 @@
 package eu.darken.capod.pods.core.apple.ble.history
 
-import eu.darken.capod.common.debug.logging.Logging.Priority.DEBUG
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.lowerNibble
 import eu.darken.capod.common.upperNibble
 import eu.darken.capod.pods.core.apple.ble.BlePodSnapshot
@@ -84,20 +80,15 @@ class PodHistoryRepo @Inject constructor(
         }
 
         if (caseIgnored.isNotEmpty()) {
-            log(TAG, VERBOSE) {
-                "search2: caseIgnoredMatches=${caseIgnored.joinToString { it.logSummary() }}"
-            }
         }
 
         return when (caseIgnored.size) {
             0 -> basicResult
             1 -> caseIgnored.single()
             else -> {
-                log(TAG, WARN) { "search2: More than one result when ignoring case markers." }
                 val oldest = caseIgnored.maxByOrNull { it.history.size } ?: return null
 
                 caseIgnored.minus(oldest).forEach {
-                    log(TAG, WARN) { "search2: Removing outlier ${it.logSummary()}" }
                     knownDevices.remove(it.id)
                 }
 
@@ -114,7 +105,6 @@ class PodHistoryRepo @Inject constructor(
         knownDevices.values.toList()
             .filter { it.isOlderThan(Duration.ofSeconds(30)) }
             .forEach { knownDevice ->
-                log(TAG, VERBOSE) { "search1: Removing stale ${knownDevice.logSummary()}" }
                 knownDevices.remove(knownDevice.id)
             }
 
@@ -126,7 +116,7 @@ class PodHistoryRepo @Inject constructor(
 
         var recognizedDevice: KnownDevice? = knownDevices.values
             .firstOrNull { it.lastAddress == scanResult.address }
-            ?.also { log(TAG, VERBOSE) { "search1: Recovered via address: ${it.logSummary()}" } }
+            ?.also { Unit }
 
         if (recognizedDevice == null) {
             val profile = profilesRepo.currentProfiles()
@@ -137,7 +127,7 @@ class PodHistoryRepo @Inject constructor(
             if (profile != null) {
                 recognizedDevice = knownDevices.values
                     .firstOrNull { rpaChecker.verify(it.lastAddress, profile.identityKey!!) }
-                    .also { log(TAG, VERBOSE) { "search1: Recovered via IRK: ${it?.logSummary()}" } }
+                    .also { Unit }
             }
         }
 
@@ -145,11 +135,10 @@ class PodHistoryRepo @Inject constructor(
             val currentMarkers = payload.getFuzzyIdentifier()
             recognizedDevice = knownDevices.values
                 .firstOrNull { it.lastPayload.getFuzzyIdentifier() == currentMarkers && it.isIrkConsistentWith(current) }
-                ?.also { log(TAG, DEBUG) { "search1: Similarity match for device=${current.model}" } }
+                ?.also { Unit }
         }
 
         if (recognizedDevice == null) {
-            log(TAG, DEBUG) { "search1: No history match for ${current.logSummary()}" }
         }
 
         return recognizedDevice
@@ -193,7 +182,6 @@ class PodHistoryRepo @Inject constructor(
                 boundProfileId = boundProfileId ?: existing.boundProfileId,
             )
         } else {
-            log(TAG, DEBUG) { "Creating new history for ${device.logSummary()}" }
             val history = listOf(device)
             KnownDevice(
                 id = device.identifier,

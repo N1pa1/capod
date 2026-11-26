@@ -3,9 +3,7 @@ package eu.darken.capod.pods.core.apple.ble.protocol
 import android.os.ParcelUuid
 import dagger.Reusable
 import eu.darken.capod.common.bluetooth.BleScanResult
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import javax.inject.Inject
 
 object ContinuityProtocol {
@@ -48,7 +46,6 @@ object ContinuityProtocol {
                     remainingData = remainingData.copyOfRange(dataEnd, remainingData.size)
                 }
                 if (remainingData.isNotEmpty()) {
-                    log(TAG, WARN) { "Data contained malformed protocol message $remainingData" }
                 }
                 messages.toList()
             } ?: emptyList()

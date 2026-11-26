@@ -6,10 +6,7 @@ import android.os.Build
 import android.os.Handler
 import android.view.KeyEvent
 import eu.darken.capod.common.dagger.AudioCallbackHandler
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -100,7 +97,6 @@ class MediaControl @Inject constructor(
         audioCallbackHandler.post {
             audioManager.registerAudioPlaybackCallback(playbackCallback, audioCallbackHandler)
             lastKnownMusicActive = audioManager.isMusicActive
-            log(TAG, INFO) { "Playback callback registered on ${Thread.currentThread().name}" }
         }
     }
 
@@ -113,9 +109,7 @@ class MediaControl @Inject constructor(
     suspend fun sendPlay() = dispatchLock.withLock { sendPlayLocked() }
 
     private suspend fun sendPlayLocked() {
-        log(TAG, INFO) { "sendPlay()" }
         if (audioManager.isMusicActive && !capPaused) {
-            log(TAG, INFO) { "Music is already playing, not sending play" }
             return
         }
         // Cleared before the first suspension: sendKey's delay is a cancellation point (the key pair
@@ -150,7 +144,6 @@ class MediaControl @Inject constructor(
     }
 
     private suspend fun sendPauseLocked(rememberForResume: Boolean): Boolean {
-        log(TAG, INFO) { "sendPause(rememberForResume=$rememberForResume)" }
         // The arm still strictly precedes the key dispatch, now serialized on the callback handler.
         // An inactive→active playback callback that fires during the dispatch (e.g. a fast user
         // resume on the phone, or another app grabbing audio focus and immediately starting) must be
@@ -158,7 +151,6 @@ class MediaControl @Inject constructor(
         // Both run under NonCancellable so a cancellation can never arm without dispatching.
         return withContext(NonCancellable) {
             if (!armPauseOnCallbackThread(rememberForResume)) {
-                log(TAG, INFO) { "Music is not playing, not sending pause" }
                 return@withContext false
             }
             sendKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
@@ -201,14 +193,12 @@ class MediaControl @Inject constructor(
      * "stay stopped" action, so a later pod-in must not auto-resume from a prior auto-pause.
      */
     suspend fun sendStop() = dispatchLock.withLock {
-        log(TAG, INFO) { "sendStop()" }
         capPaused = false
         sendKey(KeyEvent.KEYCODE_MEDIA_STOP)
     }
 
     suspend fun sendPlayPause() {
         dispatchLock.withLock {
-            log(TAG) { "sendPlayPause()" }
             if (capPaused) {
                 sendPlayLocked()
                 return@withLock
@@ -225,7 +215,6 @@ class MediaControl @Inject constructor(
         // DOWN and UP must always be dispatched as a pair: once DOWN is out, cancellation may not
         // strand it unpaired or the media session keeps seeing a held key. Bounded — this defers
         // cancellation by at most the 100ms delay below.
-        log(TAG) { "Sending up+down KeyEvent: $keyCode" }
         val eventTime = timeSource.uptimeMillis()
         audioManager.dispatchMediaKeyEvent(KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0))
         delay(100)
@@ -233,7 +222,6 @@ class MediaControl @Inject constructor(
     }
 
     fun adjustVolumeUp() {
-        log(TAG, INFO) { "adjustVolumeUp()" }
         audioManager.adjustSuggestedStreamVolume(
             AudioManager.ADJUST_RAISE,
             AudioManager.USE_DEFAULT_STREAM_TYPE,
@@ -242,7 +230,6 @@ class MediaControl @Inject constructor(
     }
 
     fun adjustVolumeDown() {
-        log(TAG, INFO) { "adjustVolumeDown()" }
         audioManager.adjustSuggestedStreamVolume(
             AudioManager.ADJUST_LOWER,
             AudioManager.USE_DEFAULT_STREAM_TYPE,
@@ -251,7 +238,6 @@ class MediaControl @Inject constructor(
     }
 
     fun toggleMuteMusic() {
-        log(TAG, INFO) { "toggleMuteMusic()" }
         audioManager.adjustStreamVolume(
             AudioManager.STREAM_MUSIC,
             AudioManager.ADJUST_TOGGLE_MUTE,
@@ -274,11 +260,9 @@ class MediaControl @Inject constructor(
      */
     fun duckMusicVolume(reductionPercent: Int): VolumeDuck? {
         if (!audioManager.isMusicActive) {
-            log(TAG, INFO) { "duckMusicVolume: nothing playing, skipping" }
             return null
         }
         if (audioManager.isVolumeFixed) {
-            log(TAG, INFO) { "duckMusicVolume: device has fixed volume, skipping" }
             return null
         }
         val percent = reductionPercent.coerceIn(0, 100)
@@ -291,17 +275,14 @@ class MediaControl @Inject constructor(
         val prior = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         val target = (prior * (100 - percent) / 100).coerceIn(min, max)
         if (target >= prior) {
-            log(TAG, INFO) { "duckMusicVolume: target $target >= current $prior, skipping" }
             return null
         }
         return try {
             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
             val applied = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-            log(TAG, INFO) { "duckMusicVolume($percent%): $prior -> $applied (requested $target)" }
             VolumeDuck(priorVolume = prior, appliedVolume = applied)
         } catch (e: SecurityException) {
             // setStreamVolume throws under Do-Not-Disturb without notification policy access.
-            log(TAG, WARN) { "duckMusicVolume: setStreamVolume denied: ${e.message}" }
             null
         }
     }
@@ -311,9 +292,7 @@ class MediaControl @Inject constructor(
         if (audioManager.isVolumeFixed) return
         try {
             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, priorVolume, 0)
-            log(TAG, INFO) { "restoreMusicVolume($priorVolume)" }
         } catch (e: SecurityException) {
-            log(TAG, WARN) { "restoreMusicVolume: setStreamVolume denied: ${e.message}" }
         }
     }
 

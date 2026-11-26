@@ -2,10 +2,7 @@ package eu.darken.capod.pods.core.apple.ble.protocol
 
 import android.annotation.SuppressLint
 import eu.darken.capod.common.bluetooth.BluetoothAddress
-import eu.darken.capod.common.debug.logging.Logging
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import okio.ByteString.Companion.toByteString
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
@@ -21,10 +18,6 @@ class RPAChecker @Inject constructor() {
         val computedHash = ah(irk, prand)
         hash.contentEquals(computedHash)
     } catch (e: Exception) {
-        log(
-            TAG,
-            Logging.Priority.ERROR
-        ) { "Failed to verify RPA\naddress=${address}\nIRK=${irk.toByteString()}\n${e.asLog()}" }
         false
     }
 

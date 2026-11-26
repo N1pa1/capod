@@ -6,10 +6,7 @@ import eu.darken.capod.common.bluetooth.BluetoothManager2
 import eu.darken.capod.common.coroutine.DispatcherProvider
 import eu.darken.capod.common.datastore.value
 import eu.darken.capod.common.debug.Bugs
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.SingleEventFlow
 import eu.darken.capod.common.flow.combine
 import eu.darken.capod.common.flow.throttleLatest
@@ -159,7 +156,6 @@ class OverviewViewModel @Inject constructor(
         .distinctUntilChanged()
         .onEach { (missing, mode, anyConnected) ->
             if (missing.isNotEmpty()) {
-                log(TAG) { "Missing scan permissions: $missing" }
                 return@onEach
             }
             val shouldStart = when (mode) {
@@ -168,7 +164,6 @@ class OverviewViewModel @Inject constructor(
                 MonitorMode.ALWAYS -> true
             }
             if (shouldStart) {
-                log(TAG) { "Starting monitor (mode=$mode)" }
                 monitorControl.startMonitor()
             }
         }
@@ -314,58 +309,48 @@ class OverviewViewModel @Inject constructor(
     }
 
     fun goToSettings() {
-        log(TAG, INFO) { "goToSettings()" }
         navTo(Nav.Settings.Index)
     }
 
     fun goToTroubleShooter() {
-        log(TAG, INFO) { "goToTroubleShooter()" }
         navTo(Nav.Main.TroubleShooter)
     }
 
     fun goToDeviceManager() {
-        log(TAG, INFO) { "goToDeviceManager()" }
         navTo(Nav.Main.DeviceManager)
     }
 
     fun goToDeviceSettings(device: PodDevice) {
         val profileId = device.profileId ?: return
-        log(TAG, INFO) { "goToDeviceSettings(profileId=$profileId)" }
         navTo(Nav.Main.DeviceSettings(profileId))
     }
 
     fun goToEditProfile(device: PodDevice) {
         val profileId = device.profileId ?: return
-        log(TAG, INFO) { "goToEditProfile(profileId=$profileId)" }
         navTo(Nav.Main.DeviceProfileCreation(profileId = profileId))
     }
 
     fun onUpgrade() {
-        log(TAG, INFO) { "onUpgrade()" }
         navTo(Nav.Main.Upgrade())
     }
 
     fun toggleUnmatchedDevices() {
-        log(TAG, INFO) { "toggleUnmatchedDevices()" }
         showUnmatchedDevices.value = !showUnmatchedDevices.value
     }
 
     fun toggleDeviceExpansion(profileId: String) {
-        log(TAG, INFO) { "toggleDeviceExpansion(profileId=$profileId)" }
         userExpansionOverrides.value = userExpansionOverrides.value.let { current ->
             if (profileId in current) current - profileId else current + profileId
         }
     }
 
     fun dismissReactionsHint() {
-        log(TAG, INFO) { "dismissReactionsHint()" }
         launch {
             generalSettings.reactionsHintDismissed.value(true)
         }
     }
 
     fun requestPermission(permission: Permission) {
-        log(TAG, INFO) { "requestPermission($permission)" }
         requestPermissionEvent.tryEmit(permission)
     }
 
@@ -374,9 +359,7 @@ class OverviewViewModel @Inject constructor(
         launch {
             try {
                 aapManager.sendCommand(address, AapCommand.SetAncMode(mode))
-                log(TAG, INFO) { "ANC mode set to $mode for $address" }
             } catch (e: Exception) {
-                log(TAG, WARN) { "Failed to set ANC mode: ${e.message}" }
             }
         }
     }

@@ -2,8 +2,6 @@ package eu.darken.capod.common.uix
 
 import androidx.navigation.NavDirections
 import eu.darken.capod.common.coroutine.DispatcherProvider
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
 import eu.darken.capod.common.error.ErrorEventSource
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.common.livedata.SingleLiveEvent
@@ -23,7 +21,6 @@ abstract class ViewModel3(
 
     init {
         launchErrorHandler = CoroutineExceptionHandler { _, ex ->
-            log(TAG) { "Error during launch: ${ex.asLog()}" }
             errorEvents.postValue(ex)
         }
     }

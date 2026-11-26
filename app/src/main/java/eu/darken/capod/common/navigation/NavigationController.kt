@@ -2,8 +2,7 @@ package eu.darken.capod.common.navigation
 
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -15,17 +14,14 @@ class NavigationController @Inject constructor() {
         get() = _backStack ?: error("NavigationController not initialized")
 
     fun setup(backStack: NavBackStack<NavKey>) {
-        log(TAG) { "setup()" }
         _backStack = backStack
     }
 
     fun up(): Boolean {
         if (backStack.size <= 1) {
-            log(TAG) { "up() prevented removing the last element in backstack" }
             return false
         }
         val removed = backStack.removeLastOrNull()
-        log(TAG) { "up() to ${backStack.lastOrNull()} (removed $removed)" }
         return removed != null
     }
 
@@ -34,20 +30,16 @@ class NavigationController @Inject constructor() {
         popUpTo: NavigationDestination? = null,
         inclusive: Boolean = false
     ) {
-        log(TAG) { "goTo($destination, popUpTo=$popUpTo, inclusive=$inclusive)" }
 
         if (popUpTo != null) {
             if (backStack.none { it == popUpTo }) {
-                log(TAG) { "popUpTo $popUpTo not found in backstack, skipping pop" }
             } else {
                 while (backStack.isNotEmpty() && backStack.last() != popUpTo) {
                     val removed = backStack.removeLastOrNull()
-                    log(TAG) { "Popping $removed while looking for $popUpTo" }
                 }
 
                 if (inclusive && backStack.isNotEmpty() && backStack.last() == popUpTo) {
                     val removed = backStack.removeLastOrNull()
-                    log(TAG) { "Popping $removed (inclusive)" }
                 }
             }
         }

@@ -5,10 +5,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import eu.darken.capod.common.coroutine.AppScope
 import eu.darken.capod.common.coroutine.DispatcherProvider
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.catch
@@ -31,7 +28,6 @@ class AppForegroundState @Inject constructor(
     val isForeground: StateFlow<Boolean> = callbackFlow {
         val lifecycle = runCatching { ProcessLifecycleOwner.get().lifecycle }
             .getOrElse {
-                log(TAG, WARN) { "Failed to access process lifecycle, assuming background: ${it.asLog()}" }
                 trySend(false)
                 close()
                 return@callbackFlow
@@ -49,23 +45,21 @@ class AppForegroundState @Inject constructor(
 
         runCatching { lifecycle.addObserver(observer) }
             .onFailure {
-                log(TAG, WARN) { "Failed to observe process lifecycle, assuming background: ${it.asLog()}" }
                 trySend(false)
                 close()
             }
 
         awaitClose {
             runCatching { lifecycle.removeObserver(observer) }
-                .onFailure { log(TAG, WARN) { "Failed to remove process lifecycle observer: ${it.asLog()}" } }
+                .onFailure { Unit }
         }
     }
         .flowOn(dispatcherProvider.MainImmediate)
         .catch {
-            log(TAG, WARN) { "Foreground state flow failed, assuming background: ${it.asLog()}" }
             emit(false)
         }
         .distinctUntilChanged()
-        .onEach { log(TAG) { "isForeground=$it" } }
+        .onEach { Unit }
         .stateIn(
             scope = appScope,
             started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000L),
@@ -75,7 +69,6 @@ class AppForegroundState @Inject constructor(
     private fun safeCurrentForegroundState(): Boolean = runCatching {
         ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     }.getOrElse {
-        log(TAG, WARN) { "Failed to read process lifecycle state, assuming background: ${it.asLog()}" }
         false
     }
 

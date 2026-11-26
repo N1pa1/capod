@@ -99,13 +99,5 @@ class ContactFormViewModelStateTest : BaseTest() {
                 isSending = true,
             ).canSend shouldBe false
         }
-
-        @Test
-        fun `isRecording blocks canSend`() {
-            ContactFormViewModel.State(
-                description = words(20),
-                isRecording = true,
-            ).canSend shouldBe false
-        }
     }
 }

@@ -7,12 +7,7 @@ import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import dagger.hilt.android.qualifiers.ApplicationContext
-import eu.darken.capod.common.debug.logging.Logging.Priority.ERROR
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -52,23 +47,19 @@ class WidgetManager @Inject constructor(
                 .getAppWidgetIds(ComponentName(context, receiverClass))
                 .toList()
             if (appWidgetIds.isNotEmpty()) {
-                log(TAG, WARN) { "refresh($name): Glance IDs empty, falling back to platform ids=$appWidgetIds" }
             }
             appWidgetIds.mapNotNull { appWidgetId ->
                 runCatching { manager.getGlanceIdBy(appWidgetId) }
                     .onFailure { error ->
-                        log(TAG, ERROR) { "refresh($name): failed to resolve widgetId=$appWidgetId: ${error.asLog()}" }
                     }
                     .getOrNull()
             }
         }
 
-        log(TAG, VERBOSE) { "refresh($name): ids=${ids.toAppWidgetIds(manager)}" }
 
         ids.forEach { id ->
             runCatching { widget.update(context, id) }
                 .onFailure { error ->
-                    log(TAG, ERROR) { "refresh($name): update failed for id=${id.toAppWidgetId(manager)}: ${error.asLog()}" }
                 }
         }
     }

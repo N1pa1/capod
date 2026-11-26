@@ -4,10 +4,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.darken.capod.common.coroutine.AppScope
 import eu.darken.capod.common.coroutine.DispatcherProvider
-import eu.darken.capod.common.debug.logging.Logging
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.serialization.SerializationCapod
 import eu.darken.capod.profiles.core.ProfileId
 import kotlinx.coroutines.CoroutineScope
@@ -53,14 +50,9 @@ class DeviceStateCache @Inject constructor(
                     val state = json.decodeFromString<CachedDeviceState>(file.readText())
                     loaded[profileId] = state
                 } catch (e: Exception) {
-                    log(
-                        TAG,
-                        Logging.Priority.ERROR
-                    ) { "Failed to load cached state from ${file.name}: ${e.asLog()}, deleting" }
                     file.delete()
                 }
             }
-            log(TAG, Logging.Priority.VERBOSE) { "loadAll(): loaded ${loaded.size} entries" }
             _cachedStates.value = loaded
         }
     }
@@ -69,13 +61,11 @@ class DeviceStateCache @Inject constructor(
 
     suspend fun save(id: ProfileId, state: CachedDeviceState) = withContext(dispatcherProvider.IO) {
         lock.withLock {
-            log(TAG, Logging.Priority.VERBOSE) { "save(id=$id)" }
             val file = id.toCacheFile()
             try {
                 file.writeText(json.encodeToString(CachedDeviceState.serializer(), state))
                 _cachedStates.value += (id to state)
             } catch (e: Exception) {
-                log(TAG, Logging.Priority.ERROR) { "Failed to save state for $id: ${e.asLog()}" }
                 file.delete()
             }
         }
@@ -91,7 +81,6 @@ class DeviceStateCache @Inject constructor(
             try {
                 json.decodeFromString<CachedDeviceState>(file.readText())
             } catch (e: Exception) {
-                log(TAG, Logging.Priority.ERROR) { "Failed to load state for $id: ${e.asLog()}, deleting" }
                 file.delete()
                 null
             }
@@ -100,7 +89,6 @@ class DeviceStateCache @Inject constructor(
 
     suspend fun delete(id: ProfileId) = withContext(dispatcherProvider.IO) {
         lock.withLock {
-            log(TAG, Logging.Priority.VERBOSE) { "delete(id=$id)" }
             id.toCacheFile().delete()
             _cachedStates.value -= id
         }
@@ -108,7 +96,6 @@ class DeviceStateCache @Inject constructor(
 
     suspend fun deleteAll() = withContext(dispatcherProvider.IO) {
         lock.withLock {
-            log(TAG, Logging.Priority.VERBOSE) { "deleteAll()" }
             cacheDir.listFiles()?.forEach { it.delete() }
             _cachedStates.value = emptyMap()
         }

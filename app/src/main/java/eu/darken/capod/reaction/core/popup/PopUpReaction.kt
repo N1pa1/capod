@@ -4,9 +4,7 @@ import eu.darken.capod.common.TimeSource
 import eu.darken.capod.common.bluetooth.BluetoothAddress
 import eu.darken.capod.common.bluetooth.BluetoothDevice2
 import eu.darken.capod.common.bluetooth.BluetoothManager2
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.common.flow.withPrevious
 import eu.darken.capod.monitor.core.DeviceMonitor
@@ -52,16 +50,12 @@ class PopUpReaction @Inject constructor(
             // Eligibility transition: just lost it (toggled off, or switched to a profile
             // with the toggle off). Dismiss any visible overlay immediately.
             if (wasEligible && !isEligible) {
-                log(TAG) { "Case popup eligibility lost, emitting Hide" }
                 return@mapNotNull Event.PopupHide(timeSource.now())
             }
 
             if (!isEligible) return@mapNotNull null
             if (current.caseLidState == null) return@mapNotNull null
 
-            log(TAG, VERBOSE) {
-                "previous=${previous?.caseLidState}, current=${current.caseLidState}"
-            }
             val isSameDeviceOrProfile = previous?.profileId != null && previous.profileId == current.profileId
             val isSameDeviceWithCaseNowOpen = isSameDeviceOrProfile && previous?.caseLidState != current.caseLidState
             val isNewDeviceWithJustOpenedCase = !isSameDeviceOrProfile
@@ -72,7 +66,6 @@ class PopUpReaction @Inject constructor(
             if (!isSameDeviceWithCaseNowOpen && !isNewDeviceWithJustOpenedCase) {
                 return@mapNotNull null
             }
-            log(TAG) { "Case lid status changed for monitored device." }
 
             throttleCasePopUps(current)
         }
@@ -88,7 +81,6 @@ class PopUpReaction @Inject constructor(
             now = now,
         )
 
-        log(TAG) { "Case popup decision: ${decision.reason}" }
 
         if (decision.shouldResetCooldown) {
             caseCoolDowns.remove(cooldownKey)
@@ -131,13 +123,9 @@ class PopUpReaction @Inject constructor(
         } else {
             val primaryAddr = broadcast.address
                 ?: return@combine ConnectionWindow(direct = null, broadcast = null, eligible = false)
-            val direct = devices.singleOrNull { it.address == primaryAddr }.also {
-                log(TAG, VERBOSE) { "Connected main device is $it" }
-            }
+            val direct = devices.singleOrNull { it.address == primaryAddr }
             if (direct == null) {
-                connectionCoolDowns.remove(primaryAddr).also {
-                    if (it != null) log(TAG) { "Cleared connection cooldown for $primaryAddr due to disconnect" }
-                }
+                connectionCoolDowns.remove(primaryAddr)
             }
             ConnectionWindow(direct = direct, broadcast = broadcast, eligible = true)
         }
@@ -149,20 +137,15 @@ class PopUpReaction @Inject constructor(
 
             // Eligibility transition: dismiss any visible overlay immediately.
             if (wasEligible && !isEligible) {
-                log(TAG) { "Connection popup eligibility lost, emitting Hide" }
                 return@mapNotNull Event.PopupHide(timeSource.now())
             }
 
             if (!isEligible) return@mapNotNull null
 
             val previousConnected = previous?.direct
-            log(TAG, VERBOSE) { "previousConnected: $previousConnected" }
             val previousBroadcasted = previous?.broadcast
-            log(TAG, VERBOSE) { "previousBroadcasted: $previousBroadcasted" }
             val currentConnected = current.direct
-            log(TAG, VERBOSE) { "currentConnected: $currentConnected" }
             val currentBroadcasted = current.broadcast
-            log(TAG, VERBOSE) { "currentBroadcasted: $currentBroadcasted" }
 
             if (previousConnected != null && previousBroadcasted != null && currentConnected == null) {
                 return@mapNotNull Event.PopupHide(timeSource.now())
@@ -187,7 +170,6 @@ class PopUpReaction @Inject constructor(
                 connectionAge = connectionAge,
             )
 
-            log(TAG) { "Connection popup decision: ${decision.reason}" }
 
             if (decision.shouldShow) {
                 connectionCoolDowns[currentConnected.address] = now
@@ -214,7 +196,6 @@ class PopUpReaction @Inject constructor(
         .withPrevious()
         .mapNotNull { (wasFresh, isFresh) ->
             if (wasFresh == true && !isFresh) {
-                log(TAG) { "Case-open broadcast went stale, emitting Hide" }
                 Event.PopupHide(timeSource.now())
             } else {
                 null

@@ -1,6 +1,5 @@
 package eu.darken.capod.pods.core.apple.ble.devices
 
-import eu.darken.capod.common.debug.logging.log
 import eu.darken.capod.common.isBitSet
 import eu.darken.capod.common.lowerNibble
 import eu.darken.capod.common.upperNibble
@@ -36,7 +35,6 @@ interface DualApplePods : ApplePods, HasChargeDetectionDual, DualBlePodSnapshot,
             return when (value) {
                 15 -> null
                 else -> if (value > 10) {
-                    log { "Left pod: Above 100% battery: $value" }
                     1.0f
                 } else {
                     (value / 10f)
@@ -57,7 +55,6 @@ interface DualApplePods : ApplePods, HasChargeDetectionDual, DualBlePodSnapshot,
             return when (value) {
                 15 -> null
                 else -> if (value > 10) {
-                    log { "Right pod: Above 100% battery: $value" }
                     1.0f
                 } else {
                     value / 10f
@@ -129,7 +126,6 @@ interface DualApplePods : ApplePods, HasChargeDetectionDual, DualBlePodSnapshot,
             return when (val value = pubCaseBattery.toInt()) {
                 15 -> null
                 else -> if (value > 10) {
-                    log { "Case: Above 100% battery: $value" }
                     1.0f
                 } else {
                     value / 10f

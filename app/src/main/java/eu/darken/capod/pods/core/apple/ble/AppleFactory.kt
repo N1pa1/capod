@@ -3,11 +3,7 @@ package eu.darken.capod.pods.core.apple.ble
 import eu.darken.capod.common.bluetooth.BleScanResult
 import eu.darken.capod.common.bluetooth.logSummary
 import eu.darken.capod.common.bluetooth.redactedForLogs
-import eu.darken.capod.common.debug.logging.Logging.Priority.DEBUG
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.pods.core.apple.ble.devices.ApplePods
 import eu.darken.capod.pods.core.apple.ble.devices.ApplePodsFactory
 import eu.darken.capod.pods.core.apple.PodModel
@@ -42,23 +38,17 @@ class AppleFactory @Inject constructor(
         val messages = try {
             continuityProtocolDecoder.decode(scanResult)
         } catch (e: Exception) {
-            log(TAG, VERBOSE) { "Not a continuity payload: ${scanResult.logSummary()} (${e.javaClass.simpleName})" }
             return null
         }
         if (messages.isEmpty()) {
-            log(TAG, VERBOSE) { "No continuity messages in ${scanResult.logSummary()}" }
             return null
         }
 
         if (messages.size > 1) {
-            log(TAG, DEBUG) {
-                "Decoded ${messages.size} continuity messages, picking first for ${scanResult.logSummary()}"
-            }
         }
 
         val proximityMessage = proximityPairingDecoder.decode(messages.first())
         if (proximityMessage == null) {
-            log(TAG, VERBOSE) { "Not a proximity pairing message for ${scanResult.logSummary()}" }
             return null
         }
 
@@ -76,7 +66,6 @@ class AppleFactory @Inject constructor(
 
         val isIrkMatch = profile != null
         if (isIrkMatch) {
-            log(TAG, VERBOSE) { "IRK match for ${scanResult.logSummary()} -> ${profile?.logSummary()}" }
         }
 
         var payload = ProximityPayload(
@@ -115,7 +104,6 @@ class AppleFactory @Inject constructor(
                     .filter { it.identityKey != null && (it.model == PodModel.UNKNOWN || it.model == tempDevice.model) }
                     .firstOrNull { it.minimumSignalQuality <= tempDevice.signalQuality }
                 if (legacyCandidate != null) {
-                    log(TAG, WARN) { "Keyed profile ${legacyCandidate.id} would match via old fallback (IRK failed) — stale key?" }
                 }
             }
         }
@@ -129,15 +117,6 @@ class AppleFactory @Inject constructor(
             ),
         )
 
-        log(TAG, DEBUG) {
-            val rawHex = scanResult.manufacturerSpecificData.entries.joinToString("; ") { (id, bytes) ->
-                "$id:${bytes.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }}"
-            }
-            val publicHex = payload.public.data.joinToString(" ") { "%02X".format(it.toInt()) }
-            val privateHex = payload.private?.data?.joinToString(" ") { "%02X".format(it.toInt()) } ?: "-"
-            "Apple decoded: model=${device.model}, addr=${scanResult.address.redactedForLogs()}, " +
-                "irkMatch=$isIrkMatch, raw=[$rawHex], public=[$publicHex], private=[$privateHex]"
-        }
 
         device
     }

@@ -281,7 +281,7 @@ class DefaultAapDeviceProfile(
             AapControlId.DYNAMIC_END_OF_CHARGE.value -> {
                 // Apple's "Optimized Charge Limit" — Pro 3 pushes this on connect as value 0x01
                 // (enabled). decodeAppleBool rejects anything that isn't a confirmed bool so
-                // unknown encodings fall through to UnknownSetting logging rather than being
+                // Unknown encodings fall through to UnknownSetting rather than being
                 // coerced to false.
                 val enabled = decodeAppleBool(value) ?: return null
                 AapSetting.DynamicEndOfCharge::class to AapSetting.DynamicEndOfCharge(enabled)

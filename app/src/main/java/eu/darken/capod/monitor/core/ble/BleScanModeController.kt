@@ -5,9 +5,7 @@ import eu.darken.capod.common.bluetooth.BluetoothAddress
 import eu.darken.capod.common.bluetooth.BluetoothManager2
 import eu.darken.capod.common.bluetooth.ScannerMode
 import eu.darken.capod.common.coroutine.AppScope
-import eu.darken.capod.common.debug.logging.Logging
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.replayingShare
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.profiles.core.DeviceProfilesRepo
@@ -43,7 +41,6 @@ class BleScanModeController @Inject constructor(
         bluetoothManager.connectedDevices
             .onStart { emit(emptyList()) }
             .catch {
-                log(TAG, Logging.Priority.WARN) { "connectedDevices failed, treating as empty: $it" }
                 emit(emptyList())
             },
         bluetoothManager.bondedDeviceAddresses,
@@ -57,18 +54,15 @@ class BleScanModeController @Inject constructor(
         )
     }
         .distinctUntilChanged()
-        .onEach { log(TAG) { "Effective scanner mode: $it" } }
         .setupCommonEventHandlers(TAG) { "scannerMode" }
         .replayingShare(appScope)
 
     suspend fun <T> withTemporaryOverride(mode: ScannerMode, block: suspend () -> T): T {
-        log(TAG) { "withTemporaryOverride($mode) acquire" }
         overrideCounts.update { it.adjust(mode, +1) }
         try {
             return block()
         } finally {
             overrideCounts.update { it.adjust(mode, -1) }
-            log(TAG) { "withTemporaryOverride($mode) release" }
         }
     }
 

@@ -46,7 +46,6 @@ data class KnownDevice(
             }.size
 
             val reliability: Float = (recentPings / expectedPings)
-            // log("#####") { "interval=$pingInterval, expectedPerMinute=$expectedPings, count=$recentPings" }
 
             return max(0.0f, reliability).coerceAtMost(1f)
         }

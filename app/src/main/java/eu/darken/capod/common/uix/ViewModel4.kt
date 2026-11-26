@@ -1,9 +1,6 @@
 package eu.darken.capod.common.uix
 
 import eu.darken.capod.common.coroutine.DispatcherProvider
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
 import eu.darken.capod.common.error.ErrorEventSource2
 import eu.darken.capod.common.flow.SingleEventFlow
 import eu.darken.capod.common.flow.setupCommonEventHandlers
@@ -36,7 +33,6 @@ abstract class ViewModel4(
 
     init {
         launchErrorHandler = CoroutineExceptionHandler { _, ex ->
-            log(TAG) { "Error during launch: ${ex.asLog()}" }
             errorEvents.emitBlocking(ex)
         }
     }
@@ -50,12 +46,10 @@ abstract class ViewModel4(
         popUpTo: NavigationDestination? = null,
         inclusive: Boolean = false,
     ) {
-        log(TAG) { "navTo($destination)" }
         navEvents.tryEmit(NavEvent.GoTo(destination, popUpTo, inclusive))
     }
 
     fun navUp() {
-        log(TAG) { "navUp()" }
         navEvents.tryEmit(NavEvent.Up)
     }
 
@@ -71,7 +65,6 @@ abstract class ViewModel4(
         .catch { ex ->
             if (ex is CancellationException) throw ex
 
-            log(TAG, WARN) { "Error during state collection: ${ex.asLog()}" }
             errorEvents.emit(ex)
             emit(onError(ex))
         }

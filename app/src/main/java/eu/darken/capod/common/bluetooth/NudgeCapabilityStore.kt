@@ -4,9 +4,7 @@ import eu.darken.capod.common.coroutine.AppScope
 import eu.darken.capod.common.coroutine.DispatcherProvider
 import eu.darken.capod.common.datastore.value
 import eu.darken.capod.common.datastore.valueBlocking
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.main.core.GeneralSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,7 +38,6 @@ class NudgeCapabilityStore @Inject constructor(
     fun record(result: NudgeAttemptResult) {
         val verdict = verdictFor(result) ?: return
         if (availability.value == verdict) return
-        log(TAG, INFO) { "Recording nudge verdict: $verdict (from $result)" }
         appScope.launch(dispatcherProvider.IO) {
             persistedValue.value(verdict)
         }

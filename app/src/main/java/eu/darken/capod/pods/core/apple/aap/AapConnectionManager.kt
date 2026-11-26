@@ -5,8 +5,7 @@ import eu.darken.capod.common.TimeSource
 import eu.darken.capod.common.bluetooth.BluetoothAddress
 import eu.darken.capod.common.bluetooth.l2cap.L2capSocketFactory
 import eu.darken.capod.common.coroutine.AppScope
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.pods.core.apple.PodModel
 import eu.darken.capod.pods.core.apple.aap.engine.AapConnection
 import eu.darken.capod.pods.core.apple.aap.protocol.AapCommand
@@ -67,9 +66,7 @@ class AapConnectionManager @Inject constructor(
 
     /**
      * Emits when a connected device fires a Sleep Detection update (AAP opcode 0x57).
-     * Address-only — the opaque payload stays logged at engine level per the "never suppress
-     * protocol logging" convention; downstream consumers (SleepReaction) only need the origin
-     * address to decide whether to act.
+     * Address-only: downstream consumers (SleepReaction) only need the origin address to act.
      */
     private val _sleepEvents = MutableSharedFlow<BluetoothAddress>(extraBufferCapacity = 16)
     val sleepEvents: SharedFlow<BluetoothAddress> = _sleepEvents.asSharedFlow()
@@ -108,7 +105,6 @@ class AapConnectionManager @Inject constructor(
         model: PodModel,
     ) = mutex.withLock {
         if (connections.containsKey(address)) {
-            log(TAG) { "Already connected to $address" }
             return
         }
 
@@ -176,7 +172,6 @@ class AapConnectionManager @Inject constructor(
 
             connection.state.collect { podState ->
                 if (podState.connectionState == AapPodState.ConnectionState.DISCONNECTED) {
-                    log(TAG) { "Connection to $address disconnected" }
                     val wasIntentional = mutex.withLock {
                         connections.remove(address)
                         connectionJobs.remove(address)

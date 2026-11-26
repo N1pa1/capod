@@ -1,15 +1,15 @@
 package eu.darken.capod.monitor.core.aap
 
+import eu.darken.capod.common.bluetooth.BluetoothManager2
 import eu.darken.capod.common.coroutine.AppScope
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.common.permissions.Permission
 import eu.darken.capod.main.core.PermissionTool
+import eu.darken.capod.monitor.core.BackgroundWorkPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -36,18 +36,24 @@ class AapLifecycleManager @Inject constructor(
     private val stemConfigSender: StemConfigSender,
     private val stemPressReaction: StemPressReaction,
     private val permissionTool: PermissionTool,
+    private val bluetoothManager: BluetoothManager2,
 ) {
     fun start() {
-        log(TAG) { "start()" }
-        permissionTool.missingPermissions
-            .map { Permission.BLUETOOTH_CONNECT in it }
+        combine(
+            permissionTool.missingPermissions,
+            bluetoothManager.isBluetoothEnabled,
+            bluetoothManager.connectedDevices,
+        ) { missingPermissions, isBluetoothEnabled, connectedDevices ->
+            Permission.BLUETOOTH_CONNECT !in missingPermissions && BackgroundWorkPolicy.canMonitorInBackground(
+                isBluetoothEnabled = isBluetoothEnabled,
+                hasConnectedPods = connectedDevices.isNotEmpty(),
+            )
+        }
             .distinctUntilChanged()
-            .flatMapLatest { missingConnect ->
-                if (missingConnect) {
-                    log(TAG) { "AAP lifecycle paused: BLUETOOTH_CONNECT missing" }
+            .flatMapLatest { canRun ->
+                if (!canRun) {
                     emptyFlow()
                 } else {
-                    log(TAG) { "AAP lifecycle active: BLUETOOTH_CONNECT granted" }
                     merge(
                         aapAutoConnect.monitor(),
                         aapKeyPersister.monitor(),
@@ -56,7 +62,6 @@ class AapLifecycleManager @Inject constructor(
                         stemPressReaction.monitor(),
                     )
                         .retryWhen { cause, attempt ->
-                            log(TAG, WARN) { "AAP lifecycle error (attempt ${attempt + 1}): ${cause.asLog()}" }
                             delay((1_000L * (attempt + 1).coerceAtMost(5)).milliseconds)
                             true
                         }

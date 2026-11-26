@@ -10,11 +10,7 @@ import android.content.Context
 import android.content.Intent
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.darken.capod.common.TimeSource
-import eu.darken.capod.common.debug.logging.Logging.Priority.DEBUG
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.notifications.PendingIntentCompat
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
@@ -44,23 +40,11 @@ class BleScanner @Inject constructor(
         disableOffloadBatching: Boolean = false,
         disableDirectScanCallback: Boolean = false,
     ): Flow<Collection<BleScanResult>> = callbackFlow {
-        log(TAG) {
-            "scan(filterCount=${filters.size}, scannerMode=$scannerMode, directCallback=${!disableDirectScanCallback})"
-        }
 
         val adapter = bluetoothManager.adapter ?: throw IllegalStateException("Bluetooth adapter unavailable")
 
-        val useOffloadedFiltering = adapter.isOffloadedFilteringSupported.also {
-            log(TAG, if (it) DEBUG else WARN) { "isOffloadedFilteringSupported=$it" }
-        } && !disableOffloadFiltering
-        if (disableOffloadFiltering) log(TAG, WARN) { "Offloaded filtering is disabled!" }
-
-        val useOffloadedBatching = adapter.isOffloadedScanBatchingSupported.also {
-            log(TAG, if (it) DEBUG else WARN) { "isOffloadedScanBatchingSupported=$it" }
-        } && !disableOffloadBatching
-        if (disableOffloadBatching) log(TAG, WARN) { "Offloaded scan-batching is disabled!" }
-
-        if (disableDirectScanCallback) log(TAG, WARN) { "Direct scan callback is disabled!" }
+        val useOffloadedFiltering = adapter.isOffloadedFilteringSupported && !disableOffloadFiltering
+        val useOffloadedBatching = adapter.isOffloadedScanBatchingSupported && !disableOffloadBatching
 
         val scanner = bluetoothManager.scanner ?: throw IllegalStateException("BLE scanner unavailable")
 
@@ -72,36 +56,23 @@ class BleScanner @Inject constructor(
                         filters.isEmpty() -> true
                         else -> filters.any { it.matches(result) }
                     }
-                    if (!passed) log(TAG, VERBOSE) { "Manually filtered ${result.logSummary()}" }
                     passed
                 }
                 .map { BleScanResult.fromScanResult(it, timeSource) }
         }
 
         val callback = object : ScanCallback() {
-            var lastScanAt = timeSource.currentTimeMillis()
             override fun onScanResult(callbackType: Int, result: ScanResult) {
-                log(TAG, VERBOSE) {
-                    val delay = timeSource.currentTimeMillis() - lastScanAt
-                    lastScanAt = timeSource.currentTimeMillis()
-                    "onScanResult(delay=${delay}ms, callbackType=$callbackType, ${result.logSummary()})"
-                }
 
                 trySend(filterResults(setOf(result)))
             }
 
             override fun onBatchScanResults(results: MutableList<ScanResult>) {
-                log(TAG, VERBOSE) {
-                    val delay = timeSource.currentTimeMillis() - lastScanAt
-                    lastScanAt = timeSource.currentTimeMillis()
-                    "onBatchScanResults(delay=${delay}ms, ${results.logSummary()})"
-                }
 
                 trySend(filterResults(results))
             }
 
             override fun onScanFailed(errorCode: Int) {
-                log(TAG, WARN) { "onScanFailed(errorCode=$errorCode)" }
             }
         }
 
@@ -155,23 +126,15 @@ class BleScanner @Inject constructor(
         try {
             if (disableDirectScanCallback) {
                 val callbackIntent = createStartIntent()
-                log(TAG) {
-                    "startScan(mode=$scannerMode, filterCount=${filterList.size}, batching=$useOffloadedBatching, filtering=$useOffloadedFiltering, callback=intent)"
-                }
                 scanner.startScan(filterList, scanSettings, callbackIntent)
             } else {
-                log(TAG) {
-                    "startScan(mode=$scannerMode, filterCount=${filterList.size}, batching=$useOffloadedBatching, filtering=$useOffloadedFiltering, callback=direct)"
-                }
                 scanner.startScan(filterList, scanSettings, callback)
                 flushJob = launch {
-                    log(TAG) { "Flush job launched" }
                     while (isActive) {
                         try {
                             // Can undercut the minimum setReportDelay(), e.g. 5000ms on a Pixel5@12
                             scanner.flushPendingScanResults(callback)
                         } catch (e: SecurityException) {
-                            log(TAG, WARN) { "flushPendingScanResults() denied: ${e.message}" }
                             close(e)
                             break
                         }
@@ -184,7 +147,6 @@ class BleScanner @Inject constructor(
                 }
             }
         } catch (e: SecurityException) {
-            log(TAG, WARN) { "startScan() denied: ${e.message}" }
             forwarderConsumer?.cancel()
             close(e)
             return@callbackFlow
@@ -200,9 +162,7 @@ class BleScanner @Inject constructor(
                     scanner.stopScan(callback)
                 }
             } catch (e: SecurityException) {
-                log(TAG, WARN) { "stopScan() denied: ${e.message}" }
             }
-            log(TAG) { "BleScanner stopped" }
         }
     }
 

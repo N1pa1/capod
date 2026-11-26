@@ -1,9 +1,5 @@
 package eu.darken.capod.common.flow
 
-import eu.darken.capod.common.debug.logging.Logging.Priority.ERROR
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
 import eu.darken.capod.common.error.hasCause
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -52,15 +48,8 @@ fun <T> Flow<T>.takeUntilAfter(predicate: suspend (T) -> Boolean) = transformWhi
 }
 
 fun <T> Flow<T>.setupCommonEventHandlers(tag: String, identifier: () -> String) = this
-    .onStart { log(tag, VERBOSE) { "${identifier()}.onStart()" } }
-    .onCompletion { log(tag, VERBOSE) { "${identifier()}.onCompletion()" } }
     .catch {
-        if (it.hasCause(CancellationException::class)) {
-            log(tag, VERBOSE) { "${identifier()} cancelled" }
-        } else {
-            log(tag, ERROR) { "${identifier()} failed: ${it.asLog()}" }
-            throw it
-        }
+        if (!it.hasCause(CancellationException::class)) throw it
     }
 
 fun <T> Flow<T>.throttleLatest(delayMillis: Long): Flow<T> = this

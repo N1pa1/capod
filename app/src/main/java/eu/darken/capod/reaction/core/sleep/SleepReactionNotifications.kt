@@ -9,9 +9,7 @@ import androidx.core.app.NotificationCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.darken.capod.R
 import eu.darken.capod.common.BuildConfigWrap
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.notifications.PendingIntentCompat
 import eu.darken.capod.main.ui.MainActivity
 import javax.inject.Inject
@@ -35,7 +33,6 @@ class SleepReactionNotifications @Inject constructor(
 
     fun show(deviceLabel: String) {
         if (!notificationManager.areNotificationsEnabled()) {
-            log(TAG, WARN) { "Notifications disabled — sleep pause will be silent" }
             return
         }
         val openPi = PendingIntent.getActivity(

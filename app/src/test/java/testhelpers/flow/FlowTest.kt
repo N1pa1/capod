@@ -1,8 +1,5 @@
 package testhelpers.flow
 
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -51,18 +48,14 @@ class TestCollector<T>(
     fun start(scope: CoroutineScope) = apply {
         flow
             .buffer(capacity = Int.MAX_VALUE)
-            .onStart { log(tag) { "Setting up." } }
-            .onCompletion { log(tag) { "Final." } }
             .onEach {
                 collectedValuesMutex.withLock {
-                    if (!silent) log(tag) { "Collecting: $it" }
                     latestInternal = it
                     collectedValues.add(it)
                     cache.emit(it)
                 }
             }
             .catch { e ->
-                log(tag, WARN) { "Caught error: ${e.asLog()}" }
                 error = e
             }
             .launchIn(scope)

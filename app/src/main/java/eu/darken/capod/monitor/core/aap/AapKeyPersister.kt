@@ -1,7 +1,6 @@
 package eu.darken.capod.monitor.core.aap
 
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.pods.core.apple.aap.AapConnectionManager
 import eu.darken.capod.profiles.core.AppleDeviceProfile
@@ -29,7 +28,6 @@ class AapKeyPersister @Inject constructor(
                 .firstOrNull { it.address == address }
 
             if (profile == null) {
-                log(TAG) { "No profile found for $address, skipping key persistence" }
                 return@onEach
             }
 
@@ -40,7 +38,6 @@ class AapKeyPersister @Inject constructor(
 
             if (updated != profile) {
                 profilesRepo.updateProfile(updated)
-                log(TAG) { "Persisted keys for $address (IRK=${keys.irk != null}, ENC=${keys.encKey != null})" }
             }
         }
         .map { }

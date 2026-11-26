@@ -1,6 +1,5 @@
 package eu.darken.capod.common
 
-import android.util.Log
 import androidx.annotation.Keep
 import java.lang.reflect.Field
 
@@ -52,8 +51,6 @@ object BuildConfigWrap {
         }
         f.get(null)
     } catch (e: Exception) {
-        e.printStackTrace()
-        Log.e("getBuildConfigValue", "fieldName: $fieldName")
         null
     }
 }

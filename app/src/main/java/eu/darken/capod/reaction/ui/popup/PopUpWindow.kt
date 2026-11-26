@@ -16,11 +16,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dagger.hilt.android.qualifiers.ApplicationContext
-import eu.darken.capod.common.debug.logging.Logging.Priority.ERROR
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.theming.CapodTheme
 import eu.darken.capod.main.core.GeneralSettings
 import eu.darken.capod.main.core.currentThemeState
@@ -57,14 +53,11 @@ class PopUpWindow @Inject constructor(
 
     fun show(device: PodDevice) {
         if (isMainActivityVisible) {
-            log(TAG) { "Suppressing popup, MainActivity is visible" }
             return
         }
         try {
-            log(TAG, INFO) { "open()" }
 
             if (composeView?.parent != null && deviceState != null) {
-                log(TAG) { "Popup already visible, updating device." }
                 deviceState?.value = device
                 return
             }
@@ -97,19 +90,15 @@ class PopUpWindow @Inject constructor(
 
             windowManager.addView(view, layoutParams)
         } catch (e: Exception) {
-            log(TAG, ERROR) { "open() failed: ${e.asLog()}" }
         }
     }
 
     fun close() = try {
-        log(TAG, INFO) { "close()" }
         if (composeView?.parent != null) {
             teardown()
         } else {
-            log(TAG) { "View was not added" }
         }
     } catch (e: Exception) {
-        log(TAG, ERROR) { "close() failed: ${e.asLog()}" }
     }
 
     private fun teardown() {

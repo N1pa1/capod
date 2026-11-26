@@ -3,8 +3,7 @@ package eu.darken.capod.common.upgrade.core
 import eu.darken.capod.common.WebpageTool
 import eu.darken.capod.common.coroutine.AppScope
 import eu.darken.capod.common.datastore.value
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.setupCommonEventHandlers
 import eu.darken.capod.common.upgrade.UpgradeRepo
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +49,6 @@ class UpgradeRepoFoss @Inject constructor(
         .shareIn(appScope, SharingStarted.WhileSubscribed(3000L, 0L), replay = 1)
 
     fun openGithubSponsorsPage() = appScope.launch {
-        log(TAG) { "openGithubSponsorsPage()" }
         webpageTool.open(upgradeSite)
     }
 
@@ -58,7 +56,6 @@ class UpgradeRepoFoss @Inject constructor(
     // `reason` (foss.upgrade.reason.*). Adopting canonical's `upgradeType` schema would decode
     // every stored record as null and strip those supporters' entitlement.
     internal suspend fun persistUpgrade() {
-        log(TAG) { "persistUpgrade()" }
         fossCache.upgrade.value(
             FossUpgrade(
                 upgradedAt = Instant.now(),
@@ -68,7 +65,6 @@ class UpgradeRepoFoss @Inject constructor(
     }
 
     override suspend fun refresh() {
-        log(TAG) { "refresh()" }
         refreshTrigger.value = UUID.randomUUID()
     }
 

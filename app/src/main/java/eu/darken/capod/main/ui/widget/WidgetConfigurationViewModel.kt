@@ -7,9 +7,7 @@ import androidx.lifecycle.SavedStateHandle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.darken.capod.common.coroutine.DispatcherProvider
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.combine
 import eu.darken.capod.common.uix.ViewModel2
 import eu.darken.capod.common.upgrade.UpgradeRepo
@@ -45,10 +43,8 @@ class WidgetConfigurationViewModel @Inject constructor(
     }
 
     init {
-        log(TAG) { "ViewModel init(widgetId=$widgetId, isAncWidget=$isAncWidget)" }
 
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            log(TAG) { "Invalid widget ID" }
         } else {
             widgetSettings.migrateLegacyConfigIfNeeded(widgetId, appWidgetManager.getAppWidgetOptions(widgetId))
         }
@@ -76,7 +72,6 @@ class WidgetConfigurationViewModel @Inject constructor(
         visibleProfiles,
         upgradeRepo.upgradeInfo,
     ) { selected, theme, forceCustom, profiles, upgradeInfo ->
-        log(TAG) { "state update: profile=$selected, theme=$theme, forceCustom=$forceCustom, profiles=${profiles.size}" }
 
         val activePreset = if (forceCustom) null else WidgetTheme.matchPreset(theme)
         State(
@@ -103,12 +98,10 @@ class WidgetConfigurationViewModel @Inject constructor(
     }
 
     fun selectProfile(profileId: ProfileId) {
-        log(TAG, INFO) { "selectProfile(profileId=$profileId)" }
         selectedProfile.value = profileId
     }
 
     fun selectPreset(preset: WidgetTheme.Preset) {
-        log(TAG, INFO) { "selectPreset(preset=$preset)" }
         forceCustomMode.value = false
         currentTheme.value = WidgetTheme(
             backgroundColor = preset.presetBg,
@@ -119,7 +112,6 @@ class WidgetConfigurationViewModel @Inject constructor(
     }
 
     fun enterCustomMode(resolvedBg: Int, resolvedFg: Int) {
-        log(TAG, INFO) { "enterCustomMode(resolvedBg=${String.format("#%06X", 0xFFFFFF and resolvedBg)}, resolvedFg=${String.format("#%06X", 0xFFFFFF and resolvedFg)})" }
         forceCustomMode.value = true
         // Populate null colors with the currently displayed values so the user has a starting point
         val theme = currentTheme.value
@@ -130,27 +122,22 @@ class WidgetConfigurationViewModel @Inject constructor(
     }
 
     fun setBackgroundColor(color: Int) {
-        log(TAG, INFO) { "setBackgroundColor(color=${String.format("#%06X", 0xFFFFFF and color)})" }
         currentTheme.value = currentTheme.value.copy(backgroundColor = color or 0xFF000000.toInt())
     }
 
     fun setForegroundColor(color: Int) {
-        log(TAG, INFO) { "setForegroundColor(color=${String.format("#%06X", 0xFFFFFF and color)})" }
         currentTheme.value = currentTheme.value.copy(foregroundColor = color or 0xFF000000.toInt())
     }
 
     fun setBackgroundAlpha(alpha: Int) {
-        log(TAG, INFO) { "setBackgroundAlpha(alpha=$alpha)" }
         currentTheme.value = currentTheme.value.copy(backgroundAlpha = alpha.coerceIn(0, 255))
     }
 
     fun setShowDeviceLabel(show: Boolean) {
-        log(TAG, INFO) { "setShowDeviceLabel(show=$show)" }
         currentTheme.value = currentTheme.value.copy(showDeviceLabel = show)
     }
 
     fun resetToDefaults() {
-        log(TAG, INFO) { "resetToDefaults()" }
         forceCustomMode.value = false
         currentTheme.value = WidgetTheme.DEFAULT
     }
@@ -175,31 +162,26 @@ class WidgetConfigurationViewModel @Inject constructor(
      */
     suspend fun decideConfirm(): ConfirmOutcome {
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            log(TAG, INFO) { "decideConfirm(): invalid widget ID" }
             return ConfirmOutcome.Invalid
         }
         if (!state.first().canConfirm) {
-            log(TAG, INFO) { "decideConfirm(): configuration is not confirmable" }
             return ConfirmOutcome.Invalid
         }
         return if (upgradeRepo.isProForUi()) {
             ConfirmOutcome.Confirmed
         } else {
-            log(TAG, INFO) { "decideConfirm(): upgrade required" }
             ConfirmOutcome.UpgradeRequired
         }
     }
 
     fun confirmSelection() {
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            log(TAG, INFO) { "confirmSelection: invalid widget ID, skipping save" }
             return
         }
         val config = WidgetConfig(
             profileId = selectedProfile.value,
             theme = currentTheme.value,
         )
-        log(TAG, INFO) { "confirmSelection(widgetId=$widgetId, config=$config)" }
         widgetSettings.saveWidgetConfig(widgetId, config)
     }
 

@@ -2,11 +2,7 @@ package eu.darken.capod.main.ui.tile
 
 import eu.darken.capod.common.bluetooth.BluetoothAddress
 import eu.darken.capod.common.coroutine.AppScope
-import eu.darken.capod.common.debug.logging.Logging.Priority.ERROR
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.pods.core.apple.aap.AapConnectionManager
 import eu.darken.capod.pods.core.apple.aap.protocol.AapCommand
 import eu.darken.capod.pods.core.apple.aap.protocol.AapSetting
@@ -55,7 +51,6 @@ class AncTileSendCoordinator @Inject constructor(
     ) {
         synchronized(lock) {
             val replacing = pendingJobs[address]?.isActive == true
-            log(TAG, VERBOSE) { "scheduleSetAncMode($mode, addr=$address, debounce=$debounce, replacingPending=$replacing)" }
             _pendingModes.value = _pendingModes.value + (address to mode)
 
             pendingJobs.remove(address)?.cancel()
@@ -63,15 +58,11 @@ class AncTileSendCoordinator @Inject constructor(
 
             pendingJobs[address] = appScope.launch {
                 delay(debounce)
-                log(TAG, VERBOSE) { "debounce elapsed, dispatching SetAncMode($mode) to AAP for $address" }
                 try {
                     aapManager.sendCommand(address, AapCommand.SetAncMode(mode))
-                    log(TAG, VERBOSE) { "sent SetAncMode($mode) to $address" }
                 } catch (e: CancellationException) {
-                    log(TAG, VERBOSE) { "send for $mode cancelled (newer tap superseded it)" }
                     throw e
                 } catch (e: Exception) {
-                    log(TAG, ERROR) { "sendCommand failed: ${e.asLog()}" }
                     clearPendingTarget(address, mode)
                 }
             }
@@ -79,7 +70,6 @@ class AncTileSendCoordinator @Inject constructor(
             timeoutJobs[address] = appScope.launch {
                 delay(timeout)
                 if (clearPendingTargetFromTimeout(address, mode)) {
-                    log(TAG, VERBOSE) { "pending tile target $mode timed out before device confirmation" }
                 }
             }
         }

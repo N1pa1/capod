@@ -4,9 +4,6 @@ import androidx.lifecycle.asLiveData
 import androidx.lifecycle.viewModelScope
 import eu.darken.capod.common.coroutine.DefaultDispatcherProvider
 import eu.darken.capod.common.coroutine.DispatcherProvider
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.log
 import eu.darken.capod.common.error.ErrorEventSource
 import eu.darken.capod.common.flow.DynamicStateFlow
 import kotlinx.coroutines.CancellationException
@@ -42,7 +39,6 @@ abstract class ViewModel2(
 
         if (this is ErrorEventSource) {
             return CoroutineExceptionHandler { _, ex ->
-                log(WARN) { "Error during launch: ${ex.asLog()}" }
                 errorEvents.postValue(ex)
             }
         }
@@ -62,7 +58,6 @@ abstract class ViewModel2(
         try {
             scope.launch(context = context, block = block)
         } catch (e: CancellationException) {
-            log(TAG, WARN) { "launch()ed coroutine was canceled (scope=$scope): ${e.asLog()}" }
         }
     }
 

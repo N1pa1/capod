@@ -1,11 +1,7 @@
 package eu.darken.capod.pods.core.apple.aap.engine
 
 import eu.darken.capod.common.TimeSource
-import eu.darken.capod.common.debug.logging.Logging.Priority.ERROR
-import eu.darken.capod.common.debug.logging.Logging.Priority.INFO
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.pods.core.apple.aap.AapPodState
 import eu.darken.capod.pods.core.apple.aap.protocol.AapCommand
 import eu.darken.capod.pods.core.apple.aap.protocol.AapDeviceProfile
@@ -74,7 +70,6 @@ internal class AapSessionEngine(
         MutableSharedFlow<AapCommand>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val settingRejected: SharedFlow<AapCommand> = _settingRejected.asSharedFlow()
 
-    private val hidTracker = HidTracker { msg -> log(TAG) { msg } }
     private val inboundInterpreter = AapInboundInterpreter(profile)
     private val ancController = AapAncController()
     private val outboundController = AapOutboundController(timeSource)
@@ -127,7 +122,7 @@ internal class AapSessionEngine(
      * the first subsequent Message packet triggers HANDSHAKING → READY via
      * the existing logic.
      *
-     * On non-zero status we log an error and skip the features update; the
+     * On non-zero status we skip the features update; the
      * engine stays in HANDSHAKING (no probes should fire until the session
      * succeeds).
      */
@@ -151,8 +146,6 @@ internal class AapSessionEngine(
 
             AapEngineEvent.ResetRequested -> {
                 cancelAllTimers()
-                hidTracker.flush()
-                hidTracker.reset()
                 scope = null
                 activeSendRaw = null
                 runtimeState = EngineRuntimeState()
@@ -168,11 +161,6 @@ internal class AapSessionEngine(
 
     private fun handleConnectResponse(packet: AapPacket.ConnectResponse) {
         if (packet.status != 0) {
-            log(TAG, ERROR) {
-                "ConnectResponse rejected (status=0x${"%04X".format(packet.status)}) — tearing down: " +
-                        "major=${packet.major} minor=${packet.minor} " +
-                        "features=0x${"%016X".format(packet.features.toLong())}"
-            }
             // Hard protocol rejection: don't wait out the handshake watchdog — disconnect now so
             // the reconnect path can recover (or back off). Nested dispatch mirrors the existing
             // inbound-update re-dispatch pattern.
@@ -180,10 +168,6 @@ internal class AapSessionEngine(
             return
         }
 
-        log(TAG, INFO) {
-            "ConnectResponse OK: major=${packet.major} minor=${packet.minor} " +
-                    "features=0x${"%016X".format(packet.features.toLong())}"
-        }
         _state.value = _state.value.copy(
             negotiatedFeatures = packet.features,
             connectResponseStatus = packet.status,
@@ -192,14 +176,6 @@ internal class AapSessionEngine(
     }
 
     private fun handleMessageReceived(message: AapMessage) {
-        if (message.commandType != AapMessageType.BUDDY_COMMAND.value) {
-            val hex = message.raw.joinToString(" ") { "%02X".format(it) }
-            log(TAG, VERBOSE) {
-                "MSG cmd=0x${"%04X".format(message.commandType)} len=${message.raw.size} raw=$hex"
-            }
-            hidTracker.flush()
-        }
-
         if (!runtimeState.handshakeResponseReceived &&
             message.commandType != AapMessageType.CONTROL.value &&
             _state.value.connectionState == AapPodState.ConnectionState.HANDSHAKING
@@ -207,24 +183,18 @@ internal class AapSessionEngine(
             runtimeState = runtimeState.copy(handshakeResponseReceived = true)
             _wasEverReady = true
             _state.value = _state.value.copy(connectionState = AapPodState.ConnectionState.READY)
-            log(TAG) { "Connection READY" }
         }
 
         if (message.commandType == AapMessageType.BUDDY_COMMAND.value) {
-            hidTracker.consume(message.payload)
             _state.value = _state.value.copy(lastMessageAt = timeSource.now())
             return
-        }
-
-        if (message.commandType == AapMessageType.INFORMATION.value) {
-            logDeviceInfoDiagnostics(message.payload)
         }
 
         val update = inboundInterpreter.decode(message)
         if (update != null) {
             dispatch(AapEngineEvent.InboundUpdateDecoded(update))
         } else {
-            logUnhandledMessage(message)
+            handleUnhandledMessage(message)
         }
     }
 
@@ -232,7 +202,6 @@ internal class AapSessionEngine(
         when (update) {
             is AapInboundUpdate.StemPress -> {
                 _stemPressEvents.tryEmit(update.event)
-                log(TAG) { "Stem press: ${update.event.pressType} ${update.event.bud}" }
             }
 
             is AapInboundUpdate.Battery -> {
@@ -243,41 +212,28 @@ internal class AapSessionEngine(
                     batteries = _state.value.batteries + valid,
                     lastMessageAt = timeSource.now(),
                 )
-                log(TAG) {
-                    "Battery update: ${update.batteries.entries.map { "${it.key}=${(it.value.percent * 100).toInt()}% ${it.value.charging}" }}"
-                }
             }
 
             is AapInboundUpdate.PrivateKeys -> {
-                log(TAG) {
-                    "Private keys received: IRK=${update.result.irk != null}, ENC=${update.result.encKey != null}"
-                }
                 _state.value = _state.value.copy(lastMessageAt = timeSource.now())
                 _keysReceived.tryEmit(update.result)
             }
 
             is AapInboundUpdate.DeviceInfo -> {
                 _state.value = _state.value.copy(deviceInfo = update.info, lastMessageAt = timeSource.now())
-                log(TAG) { "Device info: ${update.info.name} (${update.info.modelNumber})" }
             }
 
             is AapInboundUpdate.CaseInfo -> {
                 _state.value = _state.value.copy(caseInfo = update.info, lastMessageAt = timeSource.now())
-                val hex = update.info.rawPayload.joinToString(" ") { "%02X".format(it) }
-                log(TAG, INFO) { "Case info: ${update.info.rawPayload.size}B payload=[$hex]" }
             }
 
             is AapInboundUpdate.SleepEvent -> {
                 _state.value = _state.value.copy(lastMessageAt = timeSource.now())
-                val hex = update.event.rawPayload.joinToString(" ") { "%02X".format(it) }
-                log(TAG, INFO) { "Sleep event: ${update.event.rawPayload.size}B payload=[$hex]" }
                 _sleepEvents.tryEmit(update.event)
             }
 
             is AapInboundUpdate.DynamicEndOfChargeEvent -> {
                 _state.value = _state.value.copy(lastMessageAt = timeSource.now())
-                val hex = update.event.rawPayload.joinToString(" ") { "%02X".format(it) }
-                log(TAG, INFO) { "Dynamic EoC event: ${update.event.rawPayload.size}B payload=[$hex]" }
             }
 
             is AapInboundUpdate.Setting -> handleSettingUpdate(update.key, update.value)
@@ -309,9 +265,6 @@ internal class AapSessionEngine(
             newState = newState.copy(settings = newState.settings - AapSetting.PrimaryPod::class)
         }
         _state.value = newState
-        log(TAG) {
-            "Setting: ${key.simpleName} = $value${if (clearPrimaryPod) " (swap, PrimaryPod cleared)" else ""} [was: $previous]"
-        }
 
         if (value is AapSetting.EarDetection) {
             applyAncDecision(ancController.onEarDetectionUpdated(_state.value, runtimeState.anc))
@@ -357,12 +310,11 @@ internal class AapSessionEngine(
     private fun applyAncDecision(decision: AncDecision) {
         _state.value = decision.podState
         runtimeState = runtimeState.copy(anc = decision.runtimeState)
-        decision.logs.forEach { log(TAG) { it } }
         applyTimerActions(decision.timerActions)
     }
 
     /**
-     * Apply the non-send side of a decision (state, runtime, logs) and prepare the send context.
+     * Apply the non-send side of a decision and prepare the send context.
      *
      * Returns `null` when there's nothing to send — either the decision carries no commands, or
      * no transport is currently available. In both "nothing to send" paths, the decision's timer
@@ -375,7 +327,6 @@ internal class AapSessionEngine(
 
         _state.value = decision.podState
         runtimeState = runtimeState.copy(outbound = decision.runtimeState)
-        decision.logs.forEach { log(TAG) { it } }
 
         if (decision.commandsToSend.isEmpty()) {
             applyTimerActions(decision.timerActions)
@@ -385,7 +336,6 @@ internal class AapSessionEngine(
 
         val sendFn = activeSendRaw
         if (sendFn == null) {
-            log(TAG, ERROR) { "No sendRaw available for outbound send" }
             restoreVerification(previousVerification)
             return null
         }
@@ -415,7 +365,6 @@ internal class AapSessionEngine(
         val ctx = applyDecisionStateAndPrepareSend(decision) ?: return
         val currentScope = scope
         if (currentScope == null) {
-            log(TAG, ERROR) { "No scope available for outbound async send" }
             restoreVerification(ctx.previousVerification)
             return
         }
@@ -445,7 +394,6 @@ internal class AapSessionEngine(
                 if (commands.size == 1) {
                     throw e
                 }
-                log(TAG, ERROR) { "Flush failed at ${command::class.simpleName}: $e" }
                 throw e
             }
         }
@@ -501,108 +449,14 @@ internal class AapSessionEngine(
     private fun isRecentAncSend(): Boolean =
         runtimeState.lastAncSentAtMs > 0L && (timeSource.currentTimeMillis() - runtimeState.lastAncSentAtMs) <= 3000L
 
-    private fun currentSendDebugInfo(): SendDebugInfo {
-        val sinceLastSend =
-            if (runtimeState.lastSentAtMs == 0L) -1L else timeSource.currentTimeMillis() - runtimeState.lastSentAtMs
-        val lastSend = runtimeState.lastSentCommand?.let { it::class.simpleName } ?: "none"
-        return SendDebugInfo(sinceLastSend = sinceLastSend, lastSend = lastSend)
-    }
-
-    private fun logDeviceInfoDiagnostics(payload: ByteArray) {
-        val segments = AapDeviceInfoDiagnostics.describeSegments(payload)
-        log(TAG, INFO) {
-            "DeviceInfoDump #173: payload=${payload.size} bytes, segments=${segments.size}"
-        }
-        segments.forEach { seg ->
-            // Labels per the Wireshark AAP dissector. The segmenter knows the schema —
-            // segments 11 and 12 are fixed 17-byte UUIDs.
-            val label = when (seg.index) {
-                0 -> "name"
-                1 -> "modelNumber"
-                2 -> "manufacturer"
-                3 -> "serialNumber"
-                4 -> "firmwareVersion"
-                5 -> "firmwareVersionPending"
-                6 -> "hardwareVersion"
-                7 -> "eaProtocolName"
-                8 -> "leftEarbudSerial"
-                9 -> "rightEarbudSerial"
-                10 -> "marketingVersion"
-                11 -> "leftEarbudUuid (17 bytes fixed)"
-                12 -> "rightEarbudUuid (17 bytes fixed)"
-                13 -> "leftEarbudFirstPaired"
-                14 -> "rightEarbudFirstPaired"
-                else -> "unknown"
+    private fun handleUnhandledMessage(message: AapMessage) {
+        when {
+            message.commandType == AapMessageType.MAC_ADDRESS.value && message.payload.size >= 6 -> {
+                _state.value = _state.value.copy(lastMessageAt = timeSource.now())
             }
-            val rendered = seg.utf8?.let { "\"$it\"" } ?: "<non-utf8>"
-            log(TAG, INFO) {
-                "DeviceInfoDump #173: [${seg.index}] off=${seg.offset} len=${seg.length} ($label) $rendered hex=${seg.hex}"
+            message.commandType in KNOWN_NON_SETTINGS_COMMANDS -> {
+                _state.value = _state.value.copy(lastMessageAt = timeSource.now())
             }
-        }
-    }
-
-    private fun logUnhandledMessage(message: AapMessage) {
-        val payloadHex = message.payload.joinToString(" ") { "%02X".format(it) }
-        val sendInfo = currentSendDebugInfo()
-
-        if (message.commandType == AapMessageType.CONTROL.value && message.payload.size >= 2) {
-            val settingId = message.payload[0].toInt() and 0xFF
-            val value = message.payload[1].toInt() and 0xFF
-            val boolHint = value.appleBoolHint()
-            val tailHex = if (message.payload.size > 2) {
-                message.payload.copyOfRange(2, message.payload.size)
-                    .joinToString(" ") { "%02X".format(it) }
-            } else {
-                ""
-            }
-            log(TAG, INFO) {
-                buildString {
-                    append("Unhandled setting id=0x${"%02X".format(settingId)} ")
-                    append("value=0x${"%02X".format(value)}")
-                    boolHint?.let { append(" appleBool=$it") }
-                    append(" payload=${message.payload.size}B")
-                    if (tailHex.isNotEmpty()) append(" tail=[$tailHex]")
-                    append(" sinceLastSend=${sendInfo.sinceLastSend}ms lastSend=${sendInfo.lastSend}")
-                }
-            }
-            return
-        }
-
-        if (message.commandType == AapMessageType.MAC_ADDRESS.value && message.payload.size >= 6) {
-            val macRaw = message.payload.formatMac(reverse = false)
-            val macReversed = message.payload.formatMac(reverse = true)
-            val tailHex = if (message.payload.size > 6) {
-                message.payload.copyOfRange(6, message.payload.size).joinToString(" ") { "%02X".format(it) }
-            } else {
-                ""
-            }
-            _state.value = _state.value.copy(lastMessageAt = timeSource.now())
-            log(TAG, VERBOSE) {
-                buildString {
-                    append("Known cmd=0x000C (${AapMessageType.MAC_ADDRESS.wiresharkName})")
-                    append(" payload=${message.payload.size}B")
-                    append(" macRaw=$macRaw macReversed=$macReversed")
-                    if (tailHex.isNotEmpty()) append(" tail=[$tailHex]")
-                    append(" sinceLastSend=${sendInfo.sinceLastSend}ms lastSend=${sendInfo.lastSend}")
-                }
-            }
-            return
-        }
-
-        if (message.commandType in KNOWN_NON_SETTINGS_COMMANDS) {
-            _state.value = _state.value.copy(lastMessageAt = timeSource.now())
-            val namedType = AapMessageType.byValue(message.commandType)
-            val nameLabel = namedType?.let { " (${it.wiresharkName})" } ?: ""
-            log(TAG, VERBOSE) {
-                "Known cmd=0x${"%04X".format(message.commandType)}$nameLabel payload=${message.payload.size}B [$payloadHex] sinceLastSend=${sendInfo.sinceLastSend}ms lastSend=${sendInfo.lastSend}"
-            }
-            return
-        }
-
-        val namedType = AapMessageType.byValue(message.commandType)
-        val nameLabel = namedType?.let { " (${it.wiresharkName})" } ?: " (unknown)"
-        log(TAG, INFO) {
-            "Unhandled cmd=0x${"%04X".format(message.commandType)}$nameLabel payload=${message.payload.size}B [$payloadHex] sinceLastSend=${sendInfo.sinceLastSend}ms lastSend=${sendInfo.lastSend}"
         }
     }
 
@@ -613,8 +467,7 @@ internal class AapSessionEngine(
          * Opcodes we see on-wire but don't model as a domain update. Decoded only
          * enough to refresh `lastMessageAt` (freshness feeds the AAP quality boost
          * in PodDevice.computeAapBoost). Add newly-catalogued push-only opcodes here
-         * when they appear in captures so logs get a named label AND freshness stays
-         * intact.
+         * when they appear in captures so freshness stays intact.
          */
         private val KNOWN_NON_SETTINGS_COMMANDS: Set<Int> = setOf(
             0x0000,                                             // Connect (shouldn't reach here but historically observed)
@@ -685,21 +538,3 @@ private data class OutboundSendContext(
     val previousVerification: VerificationState?,
     val decision: OutboundDecision,
 )
-
-private data class SendDebugInfo(
-    val sinceLastSend: Long,
-    val lastSend: String,
-)
-
-/** Apple wire-format boolean: 0x01 = true, 0x02 = false. */
-private fun Int.appleBoolHint(): Boolean? = when (this) {
-    0x01 -> true
-    0x02 -> false
-    else -> null
-}
-
-/** Format 6-byte MAC address, optionally reversed. */
-private fun ByteArray.formatMac(reverse: Boolean): String {
-    val indices = if (reverse) (5 downTo 0) else (0..5)
-    return indices.joinToString(":") { "%02X".format(this[it]) }
-}

@@ -28,7 +28,7 @@ sealed class AapPacket(val raw: ByteArray) {
 
     /**
      * Pods → source response to a Connect. The `features` bitmask is opaque
-     * for now (no public bit-to-feature mapping); CAPod logs it and stores
+     * for now (no public bit-to-feature mapping); CAPod stores
      * it in `AapPodState` for future correlation work.
      */
     class ConnectResponse(
@@ -88,7 +88,7 @@ sealed class AapPacket(val raw: ByteArray) {
         }
     }
 
-    /** Unknown / unrecognised packet type. Preserved for logging. */
+    /** Unknown / unrecognised packet type. */
     class Unknown(raw: ByteArray, val packetType: Int) : AapPacket(raw)
 
     companion object {

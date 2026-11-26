@@ -112,6 +112,10 @@ class BlePodMonitorTest : BaseTest() {
         }
         val bluetoothManager = mockk<BluetoothManager2>().apply {
             every { isBluetoothEnabled } returns MutableStateFlow(true)
+            every { connectedDevices } returns MutableStateFlow(emptyList())
+        }
+        val appForegroundState = mockk<eu.darken.capod.common.AppForegroundState>().apply {
+            every { isForeground } returns MutableStateFlow(true)
         }
         val profilesRepo = mockk<DeviceProfilesRepo>().apply {
             every { profiles } returns MutableStateFlow(emptyList())
@@ -127,6 +131,7 @@ class BlePodMonitorTest : BaseTest() {
                 timeSource = timeSource,
                 generalSettings = generalSettings,
                 bluetoothManager = bluetoothManager,
+                appForegroundState = appForegroundState,
                 permissionTool = permissionTool,
                 profilesRepo = profilesRepo,
             ),

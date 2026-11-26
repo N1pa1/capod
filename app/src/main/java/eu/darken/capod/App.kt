@@ -3,13 +3,7 @@ package eu.darken.capod
 import android.app.Application
 import dagger.hilt.android.HiltAndroidApp
 import eu.darken.capod.common.coroutine.AppScope
-import eu.darken.capod.common.debug.autoreport.AutomaticBugReporter
-import eu.darken.capod.common.debug.logging.LogCatLogger
-import eu.darken.capod.common.debug.logging.Logging
-import eu.darken.capod.common.debug.logging.asLog
-import eu.darken.capod.common.debug.logging.Logging.Priority.VERBOSE
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.flow.throttleLatest
 import eu.darken.capod.common.upgrade.UpgradeRepo
 import eu.darken.capod.main.ui.widget.WidgetManager
@@ -36,7 +30,6 @@ import javax.inject.Inject
 @HiltAndroidApp
 open class App : Application() {
 
-    @Inject lateinit var autoReporting: AutomaticBugReporter
     @Inject lateinit var deviceMonitor: DeviceMonitor
     @Inject lateinit var widgetManager: WidgetManager
     @Inject lateinit var upgradeRepo: UpgradeRepo
@@ -44,10 +37,6 @@ open class App : Application() {
     @Inject @AppScope lateinit var appScope: CoroutineScope
 
     override fun onCreate() {
-        // Must stay ABOVE super.onCreate(): that call performs the Hilt injection which constructs
-        // our singletons. Anything they log while being created is dropped if no logger is installed
-        // yet. Do not "tidy" this line back below super.onCreate().
-        if (BuildConfig.DEBUG) Logging.install(LogCatLogger())
         super.onCreate()
 
         val oldHandler = Thread.getDefaultUncaughtExceptionHandler()
@@ -64,10 +53,6 @@ open class App : Application() {
             )
         )
 
-        autoReporting.setup(this)
-
-        log(TAG) { "onCreate() done! ${Exception().asLog()}" }
-
         appScope.launch { widgetManager.refreshWidgets() }
 
         combine(
@@ -81,7 +66,6 @@ open class App : Application() {
             }
             .throttleLatest(1000)
             .onEach {
-                log(TAG, VERBOSE) { "Devices changed, refreshing widgets." }
                 widgetManager.refreshWidgets()
             }
             .launchIn(appScope)
@@ -90,7 +74,6 @@ open class App : Application() {
             .map { it.isPro }
             .distinctUntilChanged()
             .onEach {
-                log(TAG) { "Pro status changed, refreshing widgets." }
                 widgetManager.refreshWidgets()
             }
             .launchIn(appScope)

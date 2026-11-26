@@ -19,8 +19,7 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import eu.darken.capod.common.theming.CapodTheme
 import eu.darken.capod.common.uix.Activity2
 import eu.darken.capod.common.upgrade.UpgradeRepo
@@ -47,7 +46,6 @@ class WidgetConfigurationActivity : Activity2() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode != RESULT_OK) {
-            log(TAG) { "Upgrade flow canceled or incomplete (resultCode=${result.resultCode})" }
             return@registerForActivityResult
         }
         // Same gate as the confirm tap: the return path re-asks the ViewModel instead of trusting
@@ -56,13 +54,11 @@ class WidgetConfigurationActivity : Activity2() {
         lifecycleScope.launch {
             when (vm.decideConfirm()) {
                 WidgetConfigurationViewModel.ConfirmOutcome.Confirmed -> {
-                    log(TAG) { "Upgrade completed, auto-confirming widget selection" }
                     confirmSelection(vm.state.first().isAncWidget)
                 }
 
                 WidgetConfigurationViewModel.ConfirmOutcome.UpgradeRequired,
                 WidgetConfigurationViewModel.ConfirmOutcome.Invalid -> {
-                    log(TAG) { "Upgrade returned, but confirming is not possible, staying in config" }
                 }
             }
         }
@@ -79,10 +75,8 @@ class WidgetConfigurationActivity : Activity2() {
             AppWidgetManager.INVALID_APPWIDGET_ID
         )
 
-        log(TAG) { "onCreate(widgetId=$widgetId)" }
 
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            log(TAG) { "Invalid widget ID, finishing" }
             finish()
             return
         }
@@ -134,7 +128,6 @@ class WidgetConfigurationActivity : Activity2() {
                                     }
 
                                     WidgetConfigurationViewModel.ConfirmOutcome.Invalid -> {
-                                        log(TAG) { "Confirm rejected, staying in config" }
                                     }
                                 }
                             }
@@ -152,7 +145,6 @@ class WidgetConfigurationActivity : Activity2() {
         // entry point (the widget picker starts it directly), so it can't rely on MainActivity
         // having reconciled: it needs its own. refresh() is bounded and swallows its own failures.
         lifecycleScope.launch {
-            log(TAG) { "onResume(): refreshing upgrade info" }
             upgradeRepo.refresh()
         }
     }

@@ -10,8 +10,7 @@ package eu.darken.capod.pods.core.apple.aap.protocol
  *  - Real device captures (AirPods Pro 1, Pro 2 USB-C, Pro 3)
  *
  * Entries whose names start with `UNKNOWN_` exist in Wireshark's dissector
- * but have no known meaning. They're catalogued here so unhandled-message
- * logging still reports a named opcode instead of a bare int.
+ * but have no known meaning. They're catalogued for protocol analysis.
  */
 enum class AapMessageType(val value: Int, val wiresharkName: String) {
     /**
@@ -50,7 +49,7 @@ enum class AapMessageType(val value: Int, val wiresharkName: String) {
 
     /**
      * Buddy Command per Wireshark. In CAPod we treat payloads of this opcode as
-     * HID descriptor frames (Service Directory / descriptor / terminator — see [HidTracker]).
+     * HID descriptor frames (Service Directory / descriptor / terminator).
      * Both interpretations may be correct for different sub-payloads.
      */
     BUDDY_COMMAND(0x0017, "BuddyCommand"),

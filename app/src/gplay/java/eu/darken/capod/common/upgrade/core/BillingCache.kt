@@ -12,9 +12,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.darken.capod.common.datastore.basicReader
 import eu.darken.capod.common.datastore.basicWriter
 import eu.darken.capod.common.datastore.createValue
-import eu.darken.capod.common.debug.logging.Logging.Priority.WARN
-import eu.darken.capod.common.debug.logging.log
-import eu.darken.capod.common.debug.logging.logTag
+import eu.darken.capod.common.debug.logTag
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -76,11 +74,9 @@ class BillingCache internal constructor(
 
     // Bounded on purpose: a wedged DataStore file lock would otherwise hang the caller forever.
     // A timeout must NOT fall back to the default snapshot -- that would report "never bought"
-    // for an install whose evidence merely couldn't be read, which is the exact distinction the
-    // debug-log header exists to make.
+    // for an install whose evidence merely couldn't be read.
     suspend fun snapshot(): Snapshot {
         val prefs = withTimeoutOrNull(cacheTimeoutMs) { dataStore.data.first() } ?: run {
-            log(TAG, WARN) { "snapshot() timed out after ${cacheTimeoutMs}ms" }
             throw IOException("BillingCache snapshot timed out after ${cacheTimeoutMs}ms")
         }
         return Snapshot(
@@ -106,7 +102,7 @@ class BillingCache internal constructor(
                 val episodeStart = prefs[proUnconfirmedSinceKey] ?: 0L
                 if (episodeStart in 1..at) prefs[proUnconfirmedSinceKey] = 0L
             }
-        } ?: log(TAG, WARN) { "stampLastProState($skuId, $at) timed out after ${cacheTimeoutMs}ms, write skipped" }
+        } ?: Unit
     }
 
     companion object {
